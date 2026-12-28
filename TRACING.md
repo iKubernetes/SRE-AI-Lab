@@ -1,4 +1,4 @@
-# V0.7 · 用一次请求定位调用耗时
+# V0.8 · 用一次请求定位调用耗时
 
 ## 1. 哪些数据会被采集
 
@@ -41,11 +41,11 @@
 
 选择 Loki，在下面查询中替换 ID，展开日志行并点击 Tempo 链接。Tempo 的 Span 面板配置了反向查日志的入口，时间范围向两侧各放宽 30 秒。
 
-    {environment="sre07"} |= "替换为完整TraceID"
+    {environment="sre08"} |= "替换为完整TraceID"
     {service=~"web1|web2"} | json | uri="/prod-api/lab/trace"
     {service=~"app1|app2"} |= "trace_id="
 
-打开追踪看板 /d/trace07 或在 Prometheus 检查下列指标。连续运行 ./lab trace 数次后再观察变化，速率图需要至少两个采样点。
+打开追踪看板 /d/trace08 或在 Prometheus 检查下列指标。连续运行 ./lab trace 数次后再观察变化，速率图需要至少两个采样点。
 
     up{job=~"tempo|otel-collector"}
     sum by (transport) (rate(otelcol_receiver_accepted_spans_total[2m]))
@@ -55,7 +55,7 @@
 ## 4. 排查顺序
 
 1. 首次启动可能短暂返回 Ingester not ready，待 /ready 成功再运行验收。若持续未就绪，检查 tempo-init 的退出码、卷权限与磁盘。
-2. 合成 Span 失败时，检查 Collector 和 Tempo 日志，确认两者在 sre07-obs 上可互访。不要把 Tempo 的接收端口和查询端口混用。
+2. 合成 Span 失败时，检查 Collector 和 Tempo 日志，确认两者在 sre08-obs 上可互访。不要把 Tempo 的接收端口和查询端口混用。
 3. 缺少 nginx 或父子关系时，检查 Nginx 模块、/prod-api/ 匹配、traceparent 注入。确认 Collector 已启动后再启动 Nginx。修改模板后重新创建业务容器。
 4. 缺少 Java 或数据库调用时，检查 app1 / app2 启动日志中的 Java Agent 版本、连接池和 Sentinel 状态。执行 ./lab verify mysql、./lab verify redis 和 ./lab verify proxysql。数据库错误或 Redis 调用失败可能导致探针提前退出。
 5. Tempo 有数据但 Loki 无结果时，检查 Alloy 的 Docker socket、Compose 项目前缀、容器时间和日志中的 trace_id。手工发起请求后要使用该次请求自己的 ID。

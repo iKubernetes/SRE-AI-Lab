@@ -1,0 +1,18 @@
+name: sre08-events
+services:
+  events:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    networks: [obs]
+    command: ["python", "-Bu", "/app/server.py"]
+    volumes:
+      - ./server.py:/app/server.py:ro
+      - history:/data
+    ports: ["127.0.0.1:9188:9188"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  obs: {external: true, name: sre08-obs}
+volumes:
+  history: {}

@@ -52,13 +52,16 @@ scrape_configs:
   - targets:
     - tempo:3200
     labels:
-      environment: sre07
+      environment: sre08
 - job_name: otel-collector
   static_configs:
   - targets:
     - otel-collector:8888
     labels:
-      environment: sre07
+      environment: sre08
+- job_name: events
+  static_configs:
+  - targets: ["events:9188"]
 rule_files:
 - rules.yml
 alerting:

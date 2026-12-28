@@ -1,5 +1,5 @@
 - targets:
   - node:9100
   labels:
-    environment: sre07
+    environment: sre08
     service_instance: node

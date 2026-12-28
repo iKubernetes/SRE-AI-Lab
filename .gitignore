@@ -6,3 +6,4 @@ orchestrator/orc?.json
 ruoyi-backend/uploads/
 __pycache__/
 *.pyc
+runs/

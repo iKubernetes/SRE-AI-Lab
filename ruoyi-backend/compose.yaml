@@ -1,7 +1,7 @@
-name: sre07-ruoyi-backend
+name: sre08-ruoyi-backend
 services:
   app1:
-    image: sre07-api:3.8.9
+    image: sre08-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -28,7 +28,7 @@ services:
       SPRING_REDIS_SENTINEL_MASTER: mymaster
       SPRING_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
       OTEL_SERVICE_NAME: ruoyi-backend
-      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app1,deployment.environment.name=sre07
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app1,deployment.environment.name=sre08
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_TRACES_EXPORTER: otlp
@@ -40,7 +40,7 @@ services:
     volumes:
     - ./uploads:/srv/upload
   app2:
-    image: sre07-api:3.8.9
+    image: sre08-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -67,7 +67,7 @@ services:
       SPRING_REDIS_SENTINEL_MASTER: mymaster
       SPRING_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
       OTEL_SERVICE_NAME: ruoyi-backend
-      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app2,deployment.environment.name=sre07
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app2,deployment.environment.name=sre08
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_TRACES_EXPORTER: otlp
@@ -81,13 +81,13 @@ services:
 networks:
   web:
     external: true
-    name: sre07-web
+    name: sre08-web
   db:
     external: true
-    name: sre07-db
+    name: sre08-db
   cache:
     external: true
-    name: sre07-cache
+    name: sre08-cache
   obs:
     external: true
-    name: sre07-obs
+    name: sre08-obs

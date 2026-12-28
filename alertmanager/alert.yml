@@ -4,5 +4,9 @@ route:
   - job
   receiver: lab
   group_wait: 5s
+  group_interval: 10s
 receivers:
 - name: lab
+  webhook_configs:
+  - url: http://events:9188/alerts
+    send_resolved: true

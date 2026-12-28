@@ -1,4 +1,4 @@
-name: sre07-mysql
+name: sre08-mysql
 services:
   mysql1:
     image: mysql:8.0.41
@@ -152,8 +152,8 @@ services:
       MYSQLD_EXPORTER_PASSWORD: ${EXP_PASS}
 networks:
   db:
-    name: sre07-db
+    name: sre08-db
     external: true
   obs:
-    name: sre07-obs
+    name: sre08-obs
     external: true

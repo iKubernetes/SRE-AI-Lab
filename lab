@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""SRE lab v0.7. All commands operate on this installation."""
+"""SRE lab v0.8. All commands operate on this installation."""
 import os,sys,time,json,secrets,subprocess as sp,urllib.request,urllib.error,shutil
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parent)
-projects='mysql redis sentinel proxysql orchestrator tempo otel-collector ruoyi-backend nginx loki alloy host-monitoring alertmanager prometheus grafana'.split()
+projects='mysql redis sentinel proxysql orchestrator tempo otel-collector ruoyi-backend nginx loki alloy host-monitoring events alertmanager prometheus grafana'.split()
 db=['mysql1','mysql2','mysql3']
 rs=['redis1','redis2','redis3']
 sn=['sentinel1','sentinel2','sentinel3']
@@ -17,10 +17,18 @@ def run(*a,data=None,show=False):
  p=sp.run(a,input=data,text=True,stdout=None if show else sp.PIPE,stderr=None if show else sp.PIPE)
  if p.returncode: raise RuntimeError('命令失败 '+str(a[:3])+' '+(p.stderr or '')[-600:])
  return (p.stdout or '').strip()
+event_hook=None
+def event(name,**fields):
+ if event_hook:event_hook(name,**fields)
 def dc(n,*a,**kw):
  need(n in projects,'项目名无效')
  extra=['-f','edge/'+n+'.yaml'] if 'CORE_IP' in env and n in ('nginx','proxysql') else []
- return run('docker','compose','--env-file','.env','-f',n+'/compose.yaml',*extra,*a,**kw)
+ action=a[0] if a else ''
+ monitor=event_hook and action in ('stop','start')
+ if monitor:event(action+'_requested',project=n,target=a[-1])
+ result=run('docker','compose','--env-file','.env','-f',n+'/compose.yaml',*extra,*a,**kw)
+ if monitor:event(action+'_completed',project=n,target=a[-1])
+ return result
 def wait(fn,seconds=180):
  end=time.monotonic()+seconds; why='未就绪'
  while True:
@@ -40,9 +48,9 @@ def init():
  global env,peers
  if not P('.env').exists():
   need(cmd in ('up','init','check','build') and not state.exists() and not P('mysql/data').exists(),'缺失 .env，请先初始化或恢复原文件')
-  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nWEBVIP=8080\nWEB_NET=172.29.209\nDB_NET=172.29.208\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
+  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nWEBVIP=8080\nWEB_NET=172.29.211\nDB_NET=172.29.210\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
  env=dict(l.split('=',1) for l in P('.env').read_text().splitlines() if l and not l.startswith('#'))
- need('WEB_NET' in env and 'WEBVIP' in env,'请使用全新 V0.7 配置')
+ need('WEB_NET' in env and 'WEBVIP' in env,'请使用全新 V0.8 配置')
  need(env['WEB_NET']!=env['DB_NET'],'两个 VIP 网络不得重叠')
  env.setdefault('DB_ENDPOINT',env['DB_NET']+'.250')
  os.environ.update(env);state.mkdir(exist_ok=True)
@@ -56,7 +64,7 @@ def proxyfile(writer):
  secret('proxysql/proxysql.cnf',render('proxysql/proxysql.template').replace('@SERVERS@',servers))
 def networks():
  for n in ('db','cache','obs','web'):
-  name='sre07-'+n
+  name='sre08-'+n
   try:run('docker','network','inspect',name)
   except RuntimeError:run('docker','network','create',*(['--subnet',env[n.upper()+'_NET']+'.0/24','--aux-address','vip='+env[n.upper()+'_NET']+'.250'] if n in ('db','web') else []),name)
 proxy='px1'
@@ -171,7 +179,7 @@ def move(kind):
  try:
   dc(project,'stop',old)
   wait(lambda:owner(kind)!=old and (vipweb() if kind=='web' else vipquery()),60)
-  print(old,'->',owner(kind))
+  event('vip_moved',previous=old,current=owner(kind));print(old,'->',owner(kind))
  finally:dc(project,'start',old)
  wait(lambda:owner(kind)==old,80)
  wait(checkha)
@@ -201,8 +209,12 @@ def checkorc():
  return peers[i]
 def tracecheck():
  run(sys.executable,'verify_trace.py',env['WEBVIP'],show=True);return 'trace verified'
-checks={'trace':tracecheck,'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkpair,'ha':checkha,'orchestrator':checkorc}
-builds={'ha':('sre07-ha:local','ha'),'ruoyi-backend':('sre07-api:3.8.9','source'),'nginx':('sre07-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre07-orc:local','orchestrator')}
+def eventcheck():
+ from experiments.controller import request
+ need(request('/health')['ok'],'events offline')
+ return 'events OK'
+checks={'events':eventcheck,'trace':tracecheck,'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkpair,'ha':checkha,'orchestrator':checkorc}
+builds={'ha':('sre08-ha:local','ha'),'ruoyi-backend':('sre08-api:3.8.9','source'),'nginx':('sre08-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre08-orc:local','orchestrator')}
 def build(n,force=False):
  if n not in builds:return
  tag,ctx=builds[n]
@@ -241,6 +253,7 @@ def drill(n):
   try:
    dc('redis','stop',old)
    wait(lambda:elected()!=old and 'role:master' in redis(elected(),'INFO','replication'),100)
+   event('redis_promoted',previous=old,current=elected())
   finally:dc('redis','start',old)
   wait(checkredis);need(elected()!=old,'未发生换主')
   for h in rs:need(redis(h,'CONFIG','REWRITE')=='OK','Redis 角色未能持久化')
@@ -253,7 +266,7 @@ def drill(n):
     ws=[h for h in others if sql(h,'SELECT @@read_only')=='0' and not status(h)]
     return ws[0] if len(ws)==1 else None
    w=wait(promoted,210)
-   print('新主',w,flush=True)
+   event('mysql_promoted',previous=old,current=w);print('新主',w,flush=True)
    wait(lambda:sql(w,'SELECT COUNT(*) FROM ruoyi.lab_probe')=='1')
   finally:dc('mysql','start',old)
   wait(lambda:sql(old,'SELECT @@super_read_only')=='1')
@@ -264,7 +277,10 @@ def drill(n):
  print('切换实验完成',n)
 def main():
  if cmd=='help':
-  print('./lab init | check | build [项目] | up [项目] | status | trace | topology | verify [组件] | edge-check | route safe|notice|demo|primary | stats | failover web|db|app|mysql|redis | down | compose 项目 参数');return
+  print('./lab init | check | build [项目] | up [项目] | experiment --help | status | trace | topology | verify [组件] | edge-check | route safe|notice|demo|primary | stats | failover web|db|app|mysql|redis | down | compose 项目 参数');return
+ if cmd=='experiment':
+  from experiments.controller import main as experiment
+  return experiment(sys.modules[__name__],args[1:])
  init()
  if cmd=='init':return
  if cmd=='trace':
@@ -299,7 +315,7 @@ def main():
  elif cmd=='failover':drill(part or 'app')
  elif cmd=='verify':
   need(not part or part in checks,'可选组件 '+str(list(checks)))
-  for n in ([part] if part else ['mysql','redis','proxysql','orchestrator','ha']):print(n,checks[n]())
+  for n in ([part] if part else ['mysql','redis','proxysql','orchestrator','ha','events']):print(n,checks[n]())
   if not part:
    run(sys.executable,'verify.py',env['WEB1'],env['WEB2'],show=True)
    print(tracecheck())
