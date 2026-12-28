@@ -1,0 +1,36 @@
+name: sre01-ruoyi-backend
+services:
+  app1:
+    image: sre01-api:3.8.9
+    restart: unless-stopped
+    networks:
+    - web
+    - db
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    environment:
+      SPRING_DATASOURCE_DRUID_MASTER_URL: jdbc:mysql://mysql:3306/ruoyi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+      SPRING_DATASOURCE_DRUID_MASTER_USERNAME: ruoyi
+      SPRING_DATASOURCE_DRUID_MASTER_PASSWORD: ${DB_PASS}
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PASSWORD: ${REDIS_PASS}
+      TOKEN_SECRET: ${TOKEN}
+      RUOYI_PROFILE: /srv/upload
+      SPRING_QUARTZ_AUTOSTARTUP: 'true'
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai
+    volumes:
+    - ./uploads:/srv/upload
+networks:
+  web:
+    external: true
+    name: sre01-web
+  db:
+    external: true
+    name: sre01-db
+  cache:
+    external: true
+    name: sre01-cache

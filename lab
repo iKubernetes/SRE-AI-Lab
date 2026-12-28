@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+projects=(mysql redis ruoyi-backend nginx)
+dc(){ local name=$1; shift; docker compose --env-file "$PWD/.env" -f "$name/compose.yaml" "$@"; }
+init(){
+ if [[ ! -f .env ]]; then
+  (umask 077; echo 'BIND=127.0.0.1
+WEB1=8088' >.env
+  for k in DB_PASS ROOT_PASS REDIS_PASS TOKEN; do echo "$k=$(openssl rand -hex 24)" >>.env; done)
+ fi
+ source .env
+ (umask 022; cat >mysql/03.sql <<SQL
+UPDATE ruoyi.sys_user SET status='1' WHERE user_name='ry';
+SQL
+ )
+ chmod 644 mysql/03.sql
+}
+waitfor(){
+ for ((k=0;k<90;k++)); do if "$@" >/dev/null 2>&1; then return; fi; sleep 3; done
+ echo "启动超时，请执行 ./lab status 并检查对应服务日志" >&2; return 1
+}
+api(){ curl -fsS --max-time 5 "http://127.0.0.1:$WEB1/prod-api/captchaImage" | grep -Eq '"code"[ ]*:[ ]*200'; }
+case ${1:-help} in
+init) init;;
+check) init; for p in "${projects[@]}"; do dc "$p" config -q; echo "$p OK"; done;;
+build) docker build -t sre01-api:3.8.9 -f ruoyi-backend/Dockerfile source
+ docker build -t sre01-web:3.8.9 -f nginx/Dockerfile source/ruoyi-ui;;
+up) "$0" check; source .env
+ for net in db cache web; do docker network inspect sre01-$net >/dev/null 2>&1 || docker network create sre01-$net; done
+ if ! docker image inspect sre01-api:3.8.9 sre01-web:3.8.9 >/dev/null 2>&1; then "$0" build; fi
+ for p in "${projects[@]}"; do
+  dc "$p" up -d
+  case $p in
+  mysql) waitfor dc mysql exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -uruoyi ruoyi -e "select count(*) from sys_user"' ;;
+  redis) waitfor dc redis exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASS" redis-cli ping | grep PONG';;
+  esac
+ done
+ waitfor api; echo "业务入口已响应。现在可执行 ./lab verify";;
+verify) source .env; python3 verify.py "$WEB1";;
+down) for ((i=${#projects[@]}-1;i>=0;i--)); do dc "${projects[i]}" down; done;;
+status) for p in "${projects[@]}"; do dc "$p" ps; done;;
+compose) shift; dc "$@";;
+*) echo './lab init|check|build|up|status|verify|down|compose PROJECT COMMAND';;
+esac

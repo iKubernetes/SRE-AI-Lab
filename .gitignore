@@ -1,0 +1,5 @@
+.env
+mysql/03.sql
+mysql/data/
+redis/data/
+ruoyi-backend/uploads/
