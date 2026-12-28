@@ -61,3 +61,17 @@ groups:
       severity: warning
     annotations:
       summary: RedisMasterCount
+  - alert: LabTraceExportFailure
+    expr: sum(increase(otelcol_exporter_send_failed_spans_total[5m])) > 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: TraceExportFailure
+  - alert: LabTraceRefused
+    expr: sum(increase(otelcol_receiver_refused_spans_total[5m])) > 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: TraceRefused

@@ -47,6 +47,18 @@ scrape_configs:
   file_sd_configs:
   - files:
     - targets/alertmanager.yml
+- job_name: tempo
+  static_configs:
+  - targets:
+    - tempo:3200
+    labels:
+      environment: sre07
+- job_name: otel-collector
+  static_configs:
+  - targets:
+    - otel-collector:8888
+    labels:
+      environment: sre07
 rule_files:
 - rules.yml
 alerting:

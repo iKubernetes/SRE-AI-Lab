@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as t:
  lab.sql=lambda *a:'102\n103'
  require_error(lab.checkproxy)
 print('offline routing and role checks OK')
-lab.env={'DB_NET':'172.29.206','WEB_NET':'172.29.207'}
+lab.env={'DB_NET':'172.29.208','WEB_NET':'172.29.209'}
 for kind,prefix in [('web','web'),('db','px')]:
  for owners in ([],[1],[2],[1,2]):
   def addr(project,*args):
@@ -49,3 +49,19 @@ for kind,prefix in [('web','web'),('db','px')]:
 assert lab.both(lambda:lab.proxy)==[('px1','px1'),('px2','px2')]
 assert lab.proxy=='px1'
 print('dual proxy and VIP checks OK')
+from verify_trace import evidence,logs
+def attribute(k,v):
+ return dict(key=k,value=dict(stringValue=v))
+def batch(service,spans):
+ return dict(resource=dict(attributes=[attribute('service.name',service)]),scopeSpans=[dict(spans=spans)])
+backend=[dict(kind='SPAN_KIND_SERVER',parentSpanId='s1'),dict(attributes=[attribute('db.system','redis')]),dict(attributes=[attribute('db.system.name','mysql')])]
+record=dict(batches=[batch('ruoyi-nginx',[dict(spanId='s1')]),batch('ruoyi-backend',backend)])
+assert evidence(record)=={'nginx','java','parent','mysql','redis'}
+backend[0]['parentSpanId']='other'
+assert 'parent' not in evidence(record)
+backend[2]['status']={'code':2}
+assert 'mysql' not in evidence(record)
+sample={'data':{'result':[{'stream':{'service':n},'values':[['0','trace_id=abc rid=xyz']]} for n in ('web1','app2')]}}
+assert logs(sample,'abc','xyz')=={'web-log','app-log'}
+assert not logs(sample,'abc','another')
+print('trace correlation checks OK')

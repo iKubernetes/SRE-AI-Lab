@@ -18,7 +18,7 @@
 
 分别解压同一 ZIP。在每台入口机项目根目录执行以下命令。
 
-    docker build -t sre06-ha:local ha
+    docker build -t sre07-ha:local ha
     cd edge
     cp example.env .env
     chmod 600 .env

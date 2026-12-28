@@ -1,7 +1,7 @@
-name: sre06-ruoyi-backend
+name: sre07-ruoyi-backend
 services:
   app1:
-    image: sre06-api:3.8.9
+    image: sre07-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -21,16 +21,26 @@ services:
       TOKEN_SECRET: ${TOKEN}
       RUOYI_PROFILE: /srv/upload
       SPRING_QUARTZ_AUTOSTARTUP: 'true'
-      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai -javaagent:/otel.jar
       MANAGEMENT_SERVER_PORT: '9091'
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
       MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: 'true'
       SPRING_REDIS_SENTINEL_MASTER: mymaster
       SPRING_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
+      OTEL_SERVICE_NAME: ruoyi-backend
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app1,deployment.environment.name=sre07
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_TRACES_SAMPLER: parentbased_always_on
+      OTEL_BSP_SCHEDULE_DELAY: '1000'
+      OTEL_INSTRUMENTATION_LOGBACK_MDC_ENABLED: 'true'
     volumes:
     - ./uploads:/srv/upload
   app2:
-    image: sre06-api:3.8.9
+    image: sre07-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -50,24 +60,34 @@ services:
       TOKEN_SECRET: ${TOKEN}
       RUOYI_PROFILE: /srv/upload
       SPRING_QUARTZ_AUTOSTARTUP: 'false'
-      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai
+      JAVA_TOOL_OPTIONS: -Xms256m -Xmx768m -Duser.timezone=Asia/Shanghai -javaagent:/otel.jar
       MANAGEMENT_SERVER_PORT: '9091'
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
       MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: 'true'
       SPRING_REDIS_SENTINEL_MASTER: mymaster
       SPRING_REDIS_SENTINEL_NODES: sentinel1:26379,sentinel2:26379,sentinel3:26379
+      OTEL_SERVICE_NAME: ruoyi-backend
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app2,deployment.environment.name=sre07
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_TRACES_SAMPLER: parentbased_always_on
+      OTEL_BSP_SCHEDULE_DELAY: '1000'
+      OTEL_INSTRUMENTATION_LOGBACK_MDC_ENABLED: 'true'
     volumes:
     - ./uploads:/srv/upload
 networks:
   web:
     external: true
-    name: sre06-web
+    name: sre07-web
   db:
     external: true
-    name: sre06-db
+    name: sre07-db
   cache:
     external: true
-    name: sre06-cache
+    name: sre07-cache
   obs:
     external: true
-    name: sre06-obs
+    name: sre07-obs

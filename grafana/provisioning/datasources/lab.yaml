@@ -12,3 +12,22 @@ datasources:
   access: proxy
   url: http://loki:3100
   isDefault: false
+  jsonData:
+    derivedFields:
+    - name: TraceID
+      matcherRegex: trace_id[" :=]+([a-f0-9]{32})
+      datasourceUid: tempo
+      url: $${__value.raw}
+      urlDisplayLabel: Tempo
+- name: Tempo
+  uid: tempo
+  type: tempo
+  access: proxy
+  url: http://tempo:3200
+  jsonData:
+    tracesToLogsV2:
+      datasourceUid: loki
+      spanStartTimeShift: -30s
+      spanEndTimeShift: 30s
+      customQuery: true
+      query: '{environment="sre07"} |= "$${__span.traceId}"'

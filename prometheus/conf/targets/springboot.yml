@@ -1,10 +1,10 @@
 - targets:
   - app1:9091
   labels:
-    environment: sre06
+    environment: sre07
     service_instance: app1
 - targets:
   - app2:9091
   labels:
-    environment: sre06
+    environment: sre07
     service_instance: app2

@@ -1,0 +1,12 @@
+name: sre07-otel-collector
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector:0.123.0
+    command: ["--config=/etc/otel.yaml"]
+    restart: unless-stopped
+    volumes: ["./otel.yaml:/etc/otel.yaml:ro"]
+    networks: [obs,web]
+    ports: ["127.0.0.1:4318:4318"]
+networks:
+  obs: {external: true, name: sre07-obs}
+  web: {external: true, name: sre07-web}

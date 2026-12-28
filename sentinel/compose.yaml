@@ -1,4 +1,4 @@
-name: sre06-sentinel
+name: sre07-sentinel
 services:
   sentinel1:
     image: redis:7.4-alpine
@@ -62,5 +62,5 @@ services:
     - /start.sh
 networks:
   cache:
-    name: sre06-cache
+    name: sre07-cache
     external: true
