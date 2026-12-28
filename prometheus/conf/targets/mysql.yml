@@ -1,5 +1,5 @@
 - targets:
   - mysql-exporter:9104
   labels:
-    environment: sre02
+    environment: sre03
     service_instance: mysql-exporter

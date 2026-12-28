@@ -1,4 +1,4 @@
-name: sre02-redis
+name: sre03-redis
 services:
   redis:
     image: redis:7.4-alpine
@@ -35,7 +35,7 @@ services:
 networks:
   cache:
     external: true
-    name: sre02-cache
+    name: sre03-cache
   obs:
     external: true
-    name: sre02-obs
+    name: sre03-obs

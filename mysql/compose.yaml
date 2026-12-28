@@ -1,4 +1,4 @@
-name: sre02-mysql
+name: sre03-mysql
 services:
   mysql:
     image: mysql:8.0.41
@@ -43,7 +43,7 @@ services:
 networks:
   db:
     external: true
-    name: sre02-db
+    name: sre03-db
   obs:
     external: true
-    name: sre02-obs
+    name: sre03-obs

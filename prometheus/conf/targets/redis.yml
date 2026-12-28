@@ -1,5 +1,5 @@
 - targets:
   - redis-exporter:9121
   labels:
-    environment: sre02
+    environment: sre03
     service_instance: redis-exporter
