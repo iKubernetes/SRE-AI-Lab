@@ -1,0 +1,23 @@
+name: sre02-alertmanager
+services:
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    networks:
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    volumes:
+    - ./alert.yml:/etc/alertmanager/alertmanager.yml:ro
+    - alerts:/alertmanager
+    ports:
+    - ${BIND}:9093:9093
+networks:
+  obs:
+    external: true
+    name: sre02-obs
+volumes:
+  alerts: {}

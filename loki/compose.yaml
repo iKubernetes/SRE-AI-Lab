@@ -1,0 +1,24 @@
+name: sre02-loki
+services:
+  loki:
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    networks:
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - -config.file=/etc/loki/local-config.yaml
+    volumes:
+    - lokidata:/tmp/loki
+    ports:
+    - ${BIND}:3100:3100
+networks:
+  obs:
+    external: true
+    name: sre02-obs
+volumes:
+  lokidata: {}

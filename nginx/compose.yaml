@@ -1,7 +1,7 @@
-name: sre01-nginx
+name: sre02-nginx
 services:
   web1:
-    image: sre01-web:3.8.9
+    image: sre02-web:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -15,7 +15,23 @@ services:
     - ./default.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
     - ${BIND}:${WEB1}:80
+  ngx1:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    restart: unless-stopped
+    networks:
+    - web
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --nginx.scrape-uri=http://web1:8081/status
 networks:
   web:
     external: true
-    name: sre01-web
+    name: sre02-web
+  obs:
+    external: true
+    name: sre02-obs

@@ -1,4 +1,4 @@
-name: sre01-redis
+name: sre02-redis
 services:
   redis:
     image: redis:7.4-alpine
@@ -18,7 +18,24 @@ services:
     - ${REDIS_PASS}
     volumes:
     - ./data:/data
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.67.0
+    restart: unless-stopped
+    networks:
+    - cache
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASS}
 networks:
   cache:
     external: true
-    name: sre01-cache
+    name: sre02-cache
+  obs:
+    external: true
+    name: sre02-obs

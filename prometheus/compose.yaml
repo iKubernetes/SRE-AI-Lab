@@ -1,0 +1,27 @@
+name: sre02-prometheus
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    networks:
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --config.file=/etc/prometheus/prometheus.yml
+    - --storage.tsdb.path=/prometheus
+    - --storage.tsdb.retention.time=7d
+    volumes:
+    - ./conf:/etc/prometheus:ro
+    - promdata:/prometheus
+    ports:
+    - ${BIND}:9090:9090
+networks:
+  obs:
+    external: true
+    name: sre02-obs
+volumes:
+  promdata: {}

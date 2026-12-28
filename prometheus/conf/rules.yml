@@ -1,0 +1,41 @@
+groups:
+- name: lab
+  rules:
+  - record: lab:http_rps:rate2m
+    expr: sum by(instance) (rate(http_server_requests_seconds_count{job="springboot",uri!~"/actuator.*"}[2m]))
+  - alert: LabTargetDown
+    expr: up == 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: TargetDown {{ $labels.instance }}
+  - alert: LabMySQLDown
+    expr: mysql_up == 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: MySQLDown {{ $labels.instance }}
+  - alert: LabRedisDown
+    expr: redis_up == 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: RedisDown {{ $labels.instance }}
+  - alert: LabNginxDown
+    expr: nginx_up == 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: NginxDown {{ $labels.instance }}
+  - alert: LabHighHeap
+    expr: sum by(instance)(jvm_memory_used_bytes{area="heap"}) / sum by(instance)(jvm_memory_max_bytes{area="heap"})
+      > 0.9
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: HighHeap {{ $labels.instance }}

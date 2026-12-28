@@ -1,0 +1,5 @@
+- targets:
+  - app1:9091
+  labels:
+    environment: sre02
+    service_instance: app1

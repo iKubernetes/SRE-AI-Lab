@@ -1,4 +1,4 @@
-name: sre01-mysql
+name: sre02-mysql
 services:
   mysql:
     image: mysql:8.0.41
@@ -24,7 +24,26 @@ services:
     - ../source/sql/ry_20240629.sql:/docker-entrypoint-initdb.d/01.sql:ro
     - ../source/sql/quartz.sql:/docker-entrypoint-initdb.d/02.sql:ro
     - ./03.sql:/docker-entrypoint-initdb.d/03.sql:ro
+  mysql-exporter:
+    image: prom/mysqld-exporter:v0.16.0
+    restart: unless-stopped
+    networks:
+    - db
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --mysqld.address=mysql:3306
+    - --mysqld.username=exporter
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${EXP_PASS}
 networks:
   db:
     external: true
-    name: sre01-db
+    name: sre02-db
+  obs:
+    external: true
+    name: sre02-obs

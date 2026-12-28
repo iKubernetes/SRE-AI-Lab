@@ -1,0 +1,5 @@
+- targets:
+  - ngx1:9113
+  labels:
+    environment: sre02
+    service_instance: ngx1

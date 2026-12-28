@@ -1,0 +1,38 @@
+name: sre02-host-monitoring
+services:
+  node:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    networks:
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --path.rootfs=/host
+    pid: host
+    volumes:
+    - /:/host:ro,rslave
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.2
+    restart: unless-stopped
+    networks:
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    privileged: true
+    volumes:
+    - /:/rootfs:ro
+    - /var/run:/var/run:ro
+    - /sys:/sys:ro
+    - /var/lib/docker:/var/lib/docker:ro
+    - /dev/disk:/dev/disk:ro
+networks:
+  obs:
+    external: true
+    name: sre02-obs

@@ -1,0 +1,27 @@
+discovery.docker "lab" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+discovery.relabel "lab" {
+  targets = discovery.docker.lab.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex = "sre02-.*"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label = "service"
+  }
+}
+loki.source.docker "lab" {
+  host = "unix:///var/run/docker.sock"
+  targets = discovery.relabel.lab.output
+  labels = { environment = "sre02" }
+  forward_to = [loki.write.lab.receiver]
+}
+loki.write "lab" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

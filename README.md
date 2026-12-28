@@ -1,4 +1,4 @@
-# 马哥教育 · SRE-AI-Lab v0.1
+# 马哥教育 · SRE-AI-Lab v0.2
 
 本版按早期课程规划从 V0.3 反向整理，基于 RuoYi-Vue v3.8.9。Git 快照创建于本次整理，非历史发布原件。版本说明及恢复命令见 HISTORY.md。
 
@@ -12,8 +12,14 @@
 | redis | Redis 7.4，AOF 持久化 |
 | ruoyi-backend | 单个 Java 8 后端，挂载文件上传目录 |
 | nginx | 单个 Web 入口，构建和托管 Vue，反向代理 API |
+| prometheus | 9 个采集目标、告警规则及预计算规则 |
+| alertmanager | 告警分组，默认不外发 |
+| grafana | 自动装配数据源与概览看板 |
+| loki | 容器日志查询 |
+| alloy | 读取本项目容器日志 |
+| host-monitoring | Node Exporter、cAdvisor |
 
-本版只包含 4 个业务容器，无独立监控和日志平台。建议使用 4 vCPU、8 GiB 内存、40 GiB 可用磁盘的专用 Linux 虚拟机。
+业务项目额外包含 MySQL、Redis、Nginx 三个 Exporter。应用通过 Actuator 和 Micrometer 发布指标。cAdvisor 需要特权模式，Alloy 可访问 Docker socket。只在专用、可信、隔离的 Linux 实验机上使用。
 
 ## 2. 启动与业务验收
 
@@ -23,6 +29,7 @@
     ./lab check
     ./lab up
     ./lab status
+    sleep 60
     ./lab verify
 
 check 首次生成随机凭据和 MySQL 初始化脚本，up 自动创建外部网络、构建业务镜像并逐项启动。验证脚本检查 Vue 页面、验证码接口业务状态码、X-Web 和单一后端地址。可在宿主机复查响应头。
@@ -30,6 +37,33 @@ check 首次生成随机凭据和 MySQL 初始化脚本，up 自动创建外部�
     curl -sS -D - -o /dev/null http://127.0.0.1:8088/prod-api/captchaImage
 
 本机访问 http://127.0.0.1:8088 ，示例账号 admin，初始密码 admin123，首次登录后修改。使用图片验证码登录，在系统管理中新建测试部门，刷新后确认可见；执行 down、up 后复查持久化并删除测试记录。仅使用模拟数据，不向公网开放。远程虚拟机可使用 ssh -N -L 8088:127.0.0.1:8088 user@lab 访问。
+
+## 3. 验证可观测性
+
+| 本机入口 | 检查内容 |
+|---|---|
+| http://127.0.0.1:9090/targets | 9 个目标全部为 UP |
+| http://127.0.0.1:9093 | Alertmanager |
+| http://127.0.0.1:3000/d/sre02 | Grafana，admin 密码见 grep '^GF_PASS=' .env |
+| http://127.0.0.1:3100/ready | Loki 就绪状态 |
+
+verify 额外检查采集目标、核心指标和 web1、app1 日志。Grafana Explore 中分别使用 Prometheus 和 Loki 数据源查询。把 X-Request-ID 替换为实际请求的值。
+
+    up
+    mysql_up
+    redis_up
+    nginx_up
+    jvm_memory_used_bytes
+
+    {service="web1"} | json
+    {service="app1"}
+    {environment="sre02"} |= "替换为实际请求ID"
+
+可选告警实验会中断本环境的业务。停止 app1 约 60 秒，在 Prometheus 核对 LabTargetDown，再启动并等待恢复。
+
+    ./lab compose ruoyi-backend stop app1
+    ./lab compose ruoyi-backend start app1
+
 
 ## 日志、停止与排障
 
