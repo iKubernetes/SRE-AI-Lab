@@ -1,0 +1,7 @@
+services:
+  ha-px1:
+    ports:
+      - "${CORE_IP}:16031:6033"
+  ha-px2:
+    ports:
+      - "${CORE_IP}:16032:6033"

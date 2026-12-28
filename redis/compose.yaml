@@ -1,4 +1,4 @@
-name: sre05-redis
+name: sre06-redis
 services:
   redis1:
     image: redis:7.4-alpine
@@ -104,8 +104,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASS}
 networks:
   cache:
-    name: sre05-cache
+    name: sre06-cache
     external: true
   obs:
-    name: sre05-obs
+    name: sre06-obs
     external: true

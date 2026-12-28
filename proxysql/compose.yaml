@@ -1,20 +1,17 @@
-name: sre05-proxysql
+name: sre06-proxysql
 services:
-  proxysql:
-    user: "0:0"
+  px1:
+    user: 0:0
     image: proxysql/proxysql:2.7.3
     restart: unless-stopped
-    networks:
-    - db
     logging:
       driver: json-file
       options:
         max-size: 20m
         max-file: '3'
-    hostname: proxysql
     volumes:
     - ./proxysql.cnf:/etc/proxysql.cnf:ro
-    - ./data:/var/lib/proxysql
+    - ./data/px1:/var/lib/proxysql
     entrypoint:
     - proxysql
     command:
@@ -23,7 +20,73 @@ services:
     - /etc/proxysql.cnf
     - -D
     - /var/lib/proxysql
+    network_mode: service:ha-px1
+    depends_on:
+    - ha-px1
+  ha-px1:
+    image: sre06-ha:local
+    hostname: px1
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    restart: unless-stopped
+    networks:
+      db:
+        ipv4_address: ${DB_NET}.31
+        aliases:
+        - px1
+    environment:
+      KIND: db
+      SELF: ${DB_NET}.31
+      PEER: ${DB_NET}.32
+      VIP: ${DB_NET}.250
+      VRID: '61'
+      PRIORITY: '150'
+      DB_PASS: ${DB_PASS}
+  px2:
+    user: 0:0
+    image: proxysql/proxysql:2.7.3
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    volumes:
+    - ./proxysql.cnf:/etc/proxysql.cnf:ro
+    - ./data/px2:/var/lib/proxysql
+    entrypoint:
+    - proxysql
+    command:
+    - -f
+    - -c
+    - /etc/proxysql.cnf
+    - -D
+    - /var/lib/proxysql
+    network_mode: service:ha-px2
+    depends_on:
+    - ha-px2
+  ha-px2:
+    image: sre06-ha:local
+    hostname: px2
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    restart: unless-stopped
+    networks:
+      db:
+        ipv4_address: ${DB_NET}.32
+        aliases:
+        - px2
+    environment:
+      KIND: db
+      SELF: ${DB_NET}.32
+      PEER: ${DB_NET}.31
+      VIP: ${DB_NET}.250
+      VRID: '61'
+      PRIORITY: '100'
+      DB_PASS: ${DB_PASS}
 networks:
   db:
-    name: sre05-db
+    name: sre06-db
     external: true

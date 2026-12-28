@@ -1,15 +1,15 @@
 - targets:
   - rx1:9121
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: redis1
 - targets:
   - rx2:9121
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: redis2
 - targets:
   - rx3:9121
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: redis3

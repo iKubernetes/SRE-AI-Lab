@@ -1,7 +1,7 @@
-name: sre05-ruoyi-backend
+name: sre06-ruoyi-backend
 services:
   app1:
-    image: sre05-api:3.8.9
+    image: sre06-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -14,7 +14,7 @@ services:
         max-size: 20m
         max-file: '3'
     environment:
-      SPRING_DATASOURCE_DRUID_MASTER_URL: jdbc:mysql://proxysql:6033/ruoyi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+      SPRING_DATASOURCE_DRUID_MASTER_URL: jdbc:mysql://${DB_ENDPOINT}:6033/ruoyi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
       SPRING_DATASOURCE_DRUID_MASTER_USERNAME: ruoyi
       SPRING_DATASOURCE_DRUID_MASTER_PASSWORD: ${DB_PASS}
       SPRING_REDIS_PASSWORD: ${REDIS_PASS}
@@ -30,7 +30,7 @@ services:
     volumes:
     - ./uploads:/srv/upload
   app2:
-    image: sre05-api:3.8.9
+    image: sre06-api:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -43,7 +43,7 @@ services:
         max-size: 20m
         max-file: '3'
     environment:
-      SPRING_DATASOURCE_DRUID_MASTER_URL: jdbc:mysql://proxysql:6033/ruoyi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+      SPRING_DATASOURCE_DRUID_MASTER_URL: jdbc:mysql://${DB_ENDPOINT}:6033/ruoyi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
       SPRING_DATASOURCE_DRUID_MASTER_USERNAME: ruoyi
       SPRING_DATASOURCE_DRUID_MASTER_PASSWORD: ${DB_PASS}
       SPRING_REDIS_PASSWORD: ${REDIS_PASS}
@@ -61,13 +61,13 @@ services:
 networks:
   web:
     external: true
-    name: sre05-web
+    name: sre06-web
   db:
     external: true
-    name: sre05-db
+    name: sre06-db
   cache:
     external: true
-    name: sre05-cache
+    name: sre06-cache
   obs:
     external: true
-    name: sre05-obs
+    name: sre06-obs

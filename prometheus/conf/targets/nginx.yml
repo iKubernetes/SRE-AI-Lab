@@ -1,10 +1,10 @@
 - targets:
   - ngx1:9113
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: ngx1
 - targets:
   - ngx2:9113
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: ngx2

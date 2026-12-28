@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SRE lab v0.5. All commands operate on this installation."""
+"""SRE lab v0.6. All commands operate on this installation."""
 import os,sys,time,json,secrets,subprocess as sp,urllib.request,urllib.error,shutil
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parent)
@@ -19,7 +19,8 @@ def run(*a,data=None,show=False):
  return (p.stdout or '').strip()
 def dc(n,*a,**kw):
  need(n in projects,'项目名无效')
- return run('docker','compose','--env-file','.env','-f',n+'/compose.yaml',*a,**kw)
+ extra=['-f','edge/'+n+'.yaml'] if 'CORE_IP' in env and n in ('nginx','proxysql') else []
+ return run('docker','compose','--env-file','.env','-f',n+'/compose.yaml',*extra,*a,**kw)
 def wait(fn,seconds=180):
  end=time.monotonic()+seconds; why='未就绪'
  while True:
@@ -39,8 +40,11 @@ def init():
  global env,peers
  if not P('.env').exists():
   need(cmd in ('up','init','check','build') and not state.exists() and not P('mysql/data').exists(),'缺失 .env，请先初始化或恢复原文件')
-  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nDB_NET=172.29.205\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
+  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nWEBVIP=8080\nWEB_NET=172.29.207\nDB_NET=172.29.206\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
  env=dict(l.split('=',1) for l in P('.env').read_text().splitlines() if l and not l.startswith('#'))
+ need('WEB_NET' in env and 'WEBVIP' in env,'请使用全新 V0.6 配置')
+ need(env['WEB_NET']!=env['DB_NET'],'两个 VIP 网络不得重叠')
+ env.setdefault('DB_ENDPOINT',env['DB_NET']+'.250')
  os.environ.update(env);state.mkdir(exist_ok=True)
  peers=[env['DB_NET']+'.2'+str(i)+':10008' for i in (1,2,3)]
  for i,node in enumerate(peers,1):
@@ -52,11 +56,12 @@ def proxyfile(writer):
  secret('proxysql/proxysql.cnf',render('proxysql/proxysql.template').replace('@SERVERS@',servers))
 def networks():
  for n in ('db','cache','obs','web'):
-  name='sre05-'+n
+  name='sre06-'+n
   try:run('docker','network','inspect',name)
-  except RuntimeError:run('docker','network','create',*(['--subnet',env['DB_NET']+'.0/24'] if n=='db' else []),name)
+  except RuntimeError:run('docker','network','create',*(['--subnet',env[n.upper()+'_NET']+'.0/24','--aux-address','vip='+env[n.upper()+'_NET']+'.250'] if n in ('db','web') else []),name)
+proxy='px1'
 def sql(h,q,via='local'):
- user,pw,host,port={'local':('root','ROOT_PASS','127.0.0.1','3306'),'admin':('labadmin','ADMIN','proxysql','6032'),'app':('ruoyi','DB_PASS','proxysql','6033')}[via]
+ user,pw,host,port={'local':('root','ROOT_PASS','127.0.0.1','3306'),'admin':('labadmin','ADMIN',proxy,'6032'),'app':('ruoyi','DB_PASS',proxy,'6033')}[via]
  return dc('mysql','exec','-T','-e','MYSQL_PWD='+env[pw],h,'mysql','--connect-timeout=4','-BN','-u'+user,'-h'+host,'-P'+port,*(['ruoyi'] if via=='app' else []),data=q+'\n')
 def status(h):
  return dict(x.strip().split(': ',1) for x in sql(h,'SHOW REPLICA STATUS\\G').splitlines() if ': ' in x.strip())
@@ -116,14 +121,62 @@ def checkredis(sentinel=True):
  need(len(masters)==1 and (not leader or masters[0]==leader),'Redis 主节点异常')
  return masters[0]
 def admin(q):return sql('mysql1',q,'admin')
-def route(mode):
+def applyroute(mode):
  need(mode in ['primary','safe','notice','demo'],'primary / safe / notice / demo')
  q='DELETE FROM mysql_query_rules WHERE rule_id BETWEEN 1 AND 4;'
  for i,pattern,hg in [(1,'FOR UPDATE|FOR SHARE|LOCK IN SHARE MODE',10),(2,'^SELECT .*lab_probe',20),(3,'^SELECT',20),(4,'^SELECT .*FROM sys_notice',20)]:
   if i==4 and mode!='notice' or i==3 and mode!='demo' or i==2 and mode=='primary':continue
   q+="\nINSERT INTO mysql_query_rules(rule_id,active,match_digest,destination_hostgroup,apply) VALUES(%d,1,'%s',%d,1);"%(i,pattern,hg)
  for line in [q,'LOAD MYSQL QUERY RULES TO RUNTIME;','SAVE MYSQL QUERY RULES TO DISK;']:admin(line)
+def both(fn):
+ global proxy
+ out=[]
+ try:
+  for proxy in ['px1','px2']:out.append((proxy,fn()))
+ finally:proxy='px1'
+ return out
+def route(mode):
+ both(lambda:applyroute(mode))
  (state/'mode').write_text(mode)
+def vipquery():
+ global proxy
+ try:
+  proxy=env['DB_ENDPOINT']
+  return sql('mysql1','SELECT @@server_id FROM lab_probe WHERE id=1 FOR UPDATE;', 'app')==str(100+int(writer()[-1]))
+ finally:proxy='px1'
+def checkpair():
+ result=both(checkproxy)
+ rules=both(lambda:admin('SELECT rule_id,active,match_digest,destination_hostgroup,apply FROM runtime_mysql_query_rules ORDER BY rule_id'))
+ need(rules[0][1]==rules[1][1],'两个代理上的路由规则不一致')
+ need(vipquery(),'数据库 VIP 未命中当前主库')
+ return result
+def owner(kind):
+ project,prefix=('nginx','web') if kind=='web' else ('proxysql','px')
+ vip=env[kind.upper()+'_NET']+'.250/32'
+ found=[]
+ for key in (prefix+'1',prefix+'2'):
+  if vip in dc(project,'exec','-T','ha-'+key,'ip','-o','-4','addr','show','dev','eth0').split():found.append(key)
+ need(len(found)==1,kind+' VIP 持有者异常 '+str(found))
+ return found[0]
+def vipweb():
+ with urllib.request.urlopen('http://127.0.0.1:'+env['WEBVIP']+'/prod-api/captchaImage',timeout=5) as r:
+  return r.headers.get('X-Web')==owner('web') and json.load(r).get('code')==200
+def checkha():
+ result={k:owner(k) for k in ('web','db')}
+ need(vipweb() and vipquery(),'VIP 请求失败')
+ return result
+def move(kind):
+ project='nginx' if kind=='web' else 'proxysql'
+ old=owner(kind)
+ try:
+  dc(project,'stop',old)
+  wait(lambda:owner(kind)!=old and (vipweb() if kind=='web' else vipquery()),60)
+  print(old,'->',owner(kind))
+ finally:dc(project,'start',old)
+ wait(lambda:owner(kind)==old,80)
+ wait(checkha)
+ if kind=='db':wait(checkpair)
+
 def checkproxy():
  w=writer();expected=str(100+int(w[-1]))
  rows=admin("SELECT hostgroup_id,hostname FROM runtime_mysql_servers WHERE status='ONLINE'").splitlines()
@@ -146,8 +199,8 @@ def checkorc():
  for h in db:
   x=api(i,'instance/'+h+'/3306');need(x.get('IsLastCheckValid') and x.get('IsRecentlyChecked'),h+' 未被正常发现')
  return peers[i]
-checks={'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkproxy,'orchestrator':checkorc}
-builds={'ruoyi-backend':('sre05-api:3.8.9','source'),'nginx':('sre05-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre05-orc:local','orchestrator')}
+checks={'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkpair,'ha':checkha,'orchestrator':checkorc}
+builds={'ha':('sre06-ha:local','ha'),'ruoyi-backend':('sre06-api:3.8.9','source'),'nginx':('sre06-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre06-orc:local','orchestrator')}
 def build(n,force=False):
  if n not in builds:return
  tag,ctx=builds[n]
@@ -157,15 +210,16 @@ def build(n,force=False):
  run('docker','build','-t',tag,'-f',n+'/Dockerfile',ctx,show=True)
 def up(n):
  print('启动',n,flush=True);build(n)
+ if n in ('nginx','proxysql'):build('ha')
  if n=='proxysql':proxyfile(checkdb())
  dc(n,'up','-d',show=True)
  if n=='mysql':bootstrap()
  if n=='redis' and not (state/'sentinel-ready').exists():wait(lambda:checkredis(False))
  if n=='sentinel':wait(checkredis);(state/'sentinel-ready').touch()
  if n=='proxysql':
-  wait(lambda:admin('SELECT COUNT(*) FROM runtime_mysql_servers;'))
+  wait(lambda:both(lambda:admin('SELECT COUNT(*) FROM runtime_mysql_servers;')))
   route((state/'mode').read_text() if (state/'mode').exists() else 'safe')
-  wait(checkproxy)
+  wait(checkpair)
  if n=='orchestrator':
   i=wait(lambda:(leader(),))[0]
   for h in db:wait(lambda:api(i,'discover/'+h+'/3306'))
@@ -173,6 +227,7 @@ def up(n):
 def web():
  with urllib.request.urlopen('http://127.0.0.1:'+env['WEB1']+'/prod-api/captchaImage',timeout=6) as resp:return json.load(resp).get('code')==200
 def drill(n):
+ if n in ('web','db','proxysql'):return move('web' if n=='web' else 'db')
  if n=='app':
   need(web(),'入口未就绪')
   try:
@@ -188,7 +243,7 @@ def drill(n):
   wait(checkredis);need(elected()!=old,'未发生换主')
   for h in rs:need(redis(h,'CONFIG','REWRITE')=='OK','Redis 角色未能持久化')
  elif n=='mysql':
-  old=checkdb();checkproxy();checkorc()
+  old=checkdb();checkpair();checkorc()
   others=[h for h in db if h!=old]
   try:
    dc('mysql','stop','-t','40',old)
@@ -201,16 +256,21 @@ def drill(n):
   finally:dc('mysql','start',old)
   wait(lambda:sql(old,'SELECT @@super_read_only')=='1')
   need(not status(old) and subset(old,w),'旧主存在分歧或已配置复制，保持只读，请人工核对')
-  change(old,w);wait(checkdb);wait(checkproxy);wait(checkorc)
- else:raise RuntimeError('failover app|redis|mysql')
+  change(old,w);wait(checkdb);wait(checkpair);wait(checkorc)
+ else:raise RuntimeError('failover web|db|app|redis|mysql')
  if n=='app' or (state/'web-ready').exists():wait(web)
  print('切换实验完成',n)
 def main():
  if cmd=='help':
-  print('./lab init | check | build [项目] | up [项目] | status | topology | verify [组件] | route safe|notice|demo|primary | stats | failover app|mysql|redis | down | compose 项目 参数');return
+  print('./lab init | check | build [项目] | up [项目] | status | topology | verify [组件] | edge-check | route safe|notice|demo|primary | stats | failover web|db|app|mysql|redis | down | compose 项目 参数');return
  init()
  if cmd=='init':return
- if cmd=='stats':print(admin('SELECT hostgroup,digest_text,count_star FROM stats_mysql_query_digest ORDER BY count_star DESC LIMIT 30'));return
+ if cmd=='edge-check':
+  need('CORE_IP' in env and 'EDGE_WEB' in env and env['DB_ENDPOINT']!=env['DB_NET']+'.250','请配置 CORE_IP 和 EDGE_WEB')
+  with urllib.request.urlopen('http://'+env['EDGE_WEB']+'/prod-api/captchaImage',timeout=6) as res:
+   need(res.headers.get('X-Web') in ('web1','web2') and json.load(res).get('code')==200,'外部入口异常')
+  need(vipquery(),'外部数据库入口异常');print('edge Web and DB probes OK');return
+ if cmd=='stats':print(both(lambda:admin('SELECT hostgroup,digest_text,count_star FROM stats_mysql_query_digest ORDER BY count_star DESC LIMIT 30')));return
  if cmd=='check':
   for n in projects:dc(n,'config','-q',show=True);print(n,'OK')
  elif cmd=='build':
@@ -218,24 +278,24 @@ def main():
  elif cmd=='up':
   need(not part or part in projects,'未知项目');networks()
   for n in ([part] if part else projects):up(n)
-  if not part:wait(web,300);(state/'web-ready').touch();print('业务入口就绪，60 秒后运行 ./lab verify')
+  if not part:wait(web,300);wait(checkha);(state/'web-ready').touch();print('业务入口就绪，60 秒后运行 ./lab verify')
  elif cmd=='compose':dc(part,*args[2:],show=True)
  elif cmd=='status':
   for n in projects:dc(n,'ps',show=True)
  elif cmd=='down':
   for n in reversed(projects):dc(n,'down',show=True)
- elif cmd=='route':route(part);print(checkproxy())
+ elif cmd=='route':route(part);print(checkpair())
  elif cmd=='topology':
   for h in db:
    try:print(h,'server_id / read_only',sql(h,'SELECT @@server_id,@@read_only'),'上游',status(h).get('Source_Host','-'))
    except RuntimeError:print(h,'不可达')
-  for n,f in [('ProxySQL',lambda:admin('SELECT hostgroup_id,hostname,status FROM runtime_mysql_servers')),('Redis',elected),('Raft',lambda:peers[leader()])]:
+  for n,f in [('Web VIP',lambda:owner('web')),('DB VIP',lambda:owner('db')),('ProxySQL',lambda:both(lambda:admin('SELECT hostgroup_id,hostname,status FROM runtime_mysql_servers'))),('Redis',elected),('Raft',lambda:peers[leader()])]:
    try:print(n,f())
    except Exception as e:print(n,e)
  elif cmd=='failover':drill(part or 'app')
  elif cmd=='verify':
   need(not part or part in checks,'可选组件 '+str(list(checks)))
-  for n in ([part] if part else ['mysql','redis','proxysql','orchestrator']):print(n,checks[n]())
+  for n in ([part] if part else ['mysql','redis','proxysql','orchestrator','ha']):print(n,checks[n]())
   if not part:run(sys.executable,'verify.py',env['WEB1'],env['WEB2'],show=True)
  else:raise RuntimeError('请运行 ./lab help')
 if __name__=='__main__':

@@ -1,0 +1,37 @@
+name: sre06-edge
+x-ha: &ha
+  image: sre06-ha:local
+  restart: unless-stopped
+  network_mode: host
+  cap_add: [NET_ADMIN, NET_RAW]
+  depends_on: [relay]
+services:
+  relay:
+    image: haproxy:3.0-alpine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      CORE_IP: ${CORE_IP:?}
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+  ha-web:
+    <<: *ha
+    environment:
+      KIND: web
+      SELF: ${SELF:?}
+      PEER: ${PEER:?}
+      PRIORITY: ${PRIORITY:?}
+      DEV: ${DEV:?}
+      VIP: ${WEB_VIP:?}
+      VRID: "71"
+  ha-db:
+    <<: *ha
+    environment:
+      KIND: db
+      SELF: ${SELF:?}
+      PEER: ${PEER:?}
+      PRIORITY: ${PRIORITY:?}
+      DEV: ${DEV:?}
+      VIP: ${DB_VIP:?}
+      DB_PASS: ${DB_PASS:?}
+      VRID: "72"

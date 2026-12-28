@@ -1,0 +1,7 @@
+services:
+  ha-web1:
+    ports:
+      - "${CORE_IP}:18081:80"
+  ha-web2:
+    ports:
+      - "${CORE_IP}:18082:80"

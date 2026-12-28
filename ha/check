@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$(cat /run/kind)" = web ]; then
+ exec curl -fsS --max-time 1 -o /dev/null http://127.0.0.1:80/index.html
+fi
+test "$(mariadb --defaults-extra-file=/run/mysql.cnf --skip-ssl -h127.0.0.1 -P6033 --connect-timeout=1 -BN ruoyi -e 'SELECT @@read_only FROM lab_probe WHERE id=1 FOR UPDATE')" = 0

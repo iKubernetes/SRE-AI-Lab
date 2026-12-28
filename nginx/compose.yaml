@@ -1,20 +1,21 @@
-name: sre05-nginx
+name: sre06-nginx
 services:
   web1:
-    image: sre05-web:3.8.9
+    image: sre06-web:3.8.9
     restart: unless-stopped
-    networks:
-    - web
     logging:
       driver: json-file
       options:
         max-size: 20m
         max-file: '3'
-    hostname: web1
     volumes:
-    - ./default.conf:/etc/nginx/conf.d/default.conf:ro
-    ports:
-    - ${BIND}:${WEB1}:80
+    - ./default.conf:/etc/nginx/templates/default.conf.template:ro
+    network_mode: service:ha-web1
+    depends_on:
+    - ha-web1
+    environment:
+      LAB_WEB: web1
+      NGINX_ENVSUBST_FILTER: ^LAB_WEB
   ngx1:
     image: nginx/nginx-prometheus-exporter:1.4.2
     restart: unless-stopped
@@ -29,20 +30,21 @@ services:
     command:
     - --nginx.scrape-uri=http://web1:8081/status
   web2:
-    image: sre05-web:3.8.9
+    image: sre06-web:3.8.9
     restart: unless-stopped
-    networks:
-    - web
     logging:
       driver: json-file
       options:
         max-size: 20m
         max-file: '3'
-    hostname: web2
     volumes:
-    - ./default.conf:/etc/nginx/conf.d/default.conf:ro
-    ports:
-    - ${BIND}:${WEB2}:80
+    - ./default.conf:/etc/nginx/templates/default.conf.template:ro
+    network_mode: service:ha-web2
+    depends_on:
+    - ha-web2
+    environment:
+      LAB_WEB: web2
+      NGINX_ENVSUBST_FILTER: ^LAB_WEB
   ngx2:
     image: nginx/nginx-prometheus-exporter:1.4.2
     restart: unless-stopped
@@ -56,10 +58,63 @@ services:
         max-file: '3'
     command:
     - --nginx.scrape-uri=http://web2:8081/status
+  ha-web1:
+    image: sre06-ha:local
+    hostname: web1
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    restart: unless-stopped
+    networks:
+      web:
+        ipv4_address: ${WEB_NET}.31
+        aliases:
+        - web1
+    environment:
+      KIND: web
+      SELF: ${WEB_NET}.31
+      PEER: ${WEB_NET}.32
+      VIP: ${WEB_NET}.250
+      VRID: '62'
+      PRIORITY: '150'
+    ports:
+    - ${BIND}:${WEB1}:80
+  ha-web2:
+    image: sre06-ha:local
+    hostname: web2
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    restart: unless-stopped
+    networks:
+      web:
+        ipv4_address: ${WEB_NET}.32
+        aliases:
+        - web2
+    environment:
+      KIND: web
+      SELF: ${WEB_NET}.32
+      PEER: ${WEB_NET}.31
+      VIP: ${WEB_NET}.250
+      VRID: '62'
+      PRIORITY: '100'
+    ports:
+    - ${BIND}:${WEB2}:80
+  vip-client:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    networks:
+    - web
+    ports:
+    - ${BIND}:${WEBVIP}:80
+    extra_hosts:
+    - web-vip:${WEB_NET}.250
+    volumes:
+    - ./vip.conf:/etc/nginx/nginx.conf:ro
 networks:
   web:
     external: true
-    name: sre05-web
+    name: sre06-web
   obs:
     external: true
-    name: sre05-obs
+    name: sre06-obs

@@ -38,3 +38,14 @@ with tempfile.TemporaryDirectory() as t:
  lab.sql=lambda *a:'102\n103'
  require_error(lab.checkproxy)
 print('offline routing and role checks OK')
+lab.env={'DB_NET':'172.29.206','WEB_NET':'172.29.207'}
+for kind,prefix in [('web','web'),('db','px')]:
+ for owners in ([],[1],[2],[1,2]):
+  def addr(project,*args):
+   return lab.env[kind.upper()+'_NET']+'.250/32' if int(args[2][-1]) in owners else ''
+  lab.dc=addr
+  if len(owners)==1:assert lab.owner(kind)==prefix+str(owners[0])
+  else:require_error(lambda:lab.owner(kind))
+assert lab.both(lambda:lab.proxy)==[('px1','px1'),('px2','px2')]
+assert lab.proxy=='px1'
+print('dual proxy and VIP checks OK')

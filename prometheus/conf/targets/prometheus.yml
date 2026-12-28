@@ -1,5 +1,5 @@
 - targets:
   - localhost:9090
   labels:
-    environment: sre05
+    environment: sre06
     service_instance: localhost

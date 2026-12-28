@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+mkdir -p /run/keepalived
+: "${DEV:=eth0}"
+if [ "$KIND" = db ]; then
+ umask 077
+ printf '[client]\nuser=ruoyi\npassword=%s\n' "$DB_PASS" >/run/mysql.cnf
+ unset DB_PASS
+fi
+printf '%s\n' "$KIND" > /run/kind
+cat >/run/ha.conf <<CONF
+global_defs {
+ router_id ${KIND}_${VRID}_${PRIORITY}
+ enable_script_security
+ script_user root
+}
+vrrp_script service_check {
+ script "/usr/local/bin/check"
+ interval 3
+ timeout 2
+ fall 2
+ rise 2
+ init_fail
+}
+vrrp_instance VI_${KIND} {
+ state BACKUP
+ interface $DEV
+ virtual_router_id $VRID
+ priority $PRIORITY
+ advert_int 1
+ unicast_src_ip $SELF
+ unicast_peer {
+  $PEER
+ }
+ virtual_ipaddress {
+  $VIP/32 dev $DEV
+ }
+ track_script {
+  service_check
+ }
+}
+CONF
+keepalived -t -f /run/ha.conf
+exec keepalived -n -l -D -f /run/ha.conf
