@@ -1,5 +1,15 @@
 - targets:
-  - redis-exporter:9121
+  - rx1:9121
   labels:
-    environment: sre03
-    service_instance: redis-exporter
+    environment: sre05
+    service_instance: redis1
+- targets:
+  - rx2:9121
+  labels:
+    environment: sre05
+    service_instance: redis2
+- targets:
+  - rx3:9121
+  labels:
+    environment: sre05
+    service_instance: redis3

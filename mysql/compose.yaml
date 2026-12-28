@@ -1,6 +1,6 @@
-name: sre03-mysql
+name: sre05-mysql
 services:
-  mysql:
+  mysql1:
     image: mysql:8.0.41
     restart: unless-stopped
     networks:
@@ -10,21 +10,31 @@ services:
       options:
         max-size: 20m
         max-file: '3'
+    hostname: mysql1
     environment:
-      MYSQL_DATABASE: ruoyi
-      MYSQL_USER: ruoyi
-      MYSQL_PASSWORD: ${DB_PASS}
       MYSQL_ROOT_PASSWORD: ${ROOT_PASS}
-    command:
-    - --character-set-server=utf8mb4
-    - --collation-server=utf8mb4_unicode_ci
-    - --log-error-verbosity=2
     volumes:
-    - ./data:/var/lib/mysql
-    - ../source/sql/ry_20240629.sql:/docker-entrypoint-initdb.d/01.sql:ro
-    - ../source/sql/quartz.sql:/docker-entrypoint-initdb.d/02.sql:ro
-    - ./03.sql:/docker-entrypoint-initdb.d/03.sql:ro
-  mysql-exporter:
+    - ./data/mysql1:/var/lib/mysql
+    - ./boot.sh:/boot.sh:ro
+    - ./fresh.sql:/docker-entrypoint-initdb.d/00-fresh.sql:ro
+    entrypoint:
+    - bash
+    - /boot.sh
+    command:
+    - mysqld
+    - --server-id=101
+    - --report-host=mysql1
+    - --gtid-mode=ON
+    - --enforce-gtid-consistency=ON
+    - --log-bin=binlog
+    - --relay-log=relay
+    - --log-replica-updates=ON
+    - --relay-log-recovery=ON
+    - --default-authentication-plugin=mysql_native_password
+    - --skip-name-resolve
+    - --binlog-expire-logs-seconds=604800
+    - --innodb-buffer-pool-size=256M
+  mx1:
     image: prom/mysqld-exporter:v0.16.0
     restart: unless-stopped
     networks:
@@ -36,14 +46,114 @@ services:
         max-size: 20m
         max-file: '3'
     command:
-    - --mysqld.address=mysql:3306
+    - --mysqld.address=mysql1:3306
+    - --mysqld.username=exporter
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${EXP_PASS}
+  mysql2:
+    image: mysql:8.0.41
+    restart: unless-stopped
+    networks:
+    - db
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: mysql2
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ROOT_PASS}
+    volumes:
+    - ./data/mysql2:/var/lib/mysql
+    - ./boot.sh:/boot.sh:ro
+    - ./fresh.sql:/docker-entrypoint-initdb.d/00-fresh.sql:ro
+    entrypoint:
+    - bash
+    - /boot.sh
+    command:
+    - mysqld
+    - --server-id=102
+    - --report-host=mysql2
+    - --gtid-mode=ON
+    - --enforce-gtid-consistency=ON
+    - --log-bin=binlog
+    - --relay-log=relay
+    - --log-replica-updates=ON
+    - --relay-log-recovery=ON
+    - --default-authentication-plugin=mysql_native_password
+    - --skip-name-resolve
+    - --binlog-expire-logs-seconds=604800
+    - --innodb-buffer-pool-size=256M
+  mx2:
+    image: prom/mysqld-exporter:v0.16.0
+    restart: unless-stopped
+    networks:
+    - db
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --mysqld.address=mysql2:3306
+    - --mysqld.username=exporter
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${EXP_PASS}
+  mysql3:
+    image: mysql:8.0.41
+    restart: unless-stopped
+    networks:
+    - db
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: mysql3
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ROOT_PASS}
+    volumes:
+    - ./data/mysql3:/var/lib/mysql
+    - ./boot.sh:/boot.sh:ro
+    - ./fresh.sql:/docker-entrypoint-initdb.d/00-fresh.sql:ro
+    entrypoint:
+    - bash
+    - /boot.sh
+    command:
+    - mysqld
+    - --server-id=103
+    - --report-host=mysql3
+    - --gtid-mode=ON
+    - --enforce-gtid-consistency=ON
+    - --log-bin=binlog
+    - --relay-log=relay
+    - --log-replica-updates=ON
+    - --relay-log-recovery=ON
+    - --default-authentication-plugin=mysql_native_password
+    - --skip-name-resolve
+    - --binlog-expire-logs-seconds=604800
+    - --innodb-buffer-pool-size=256M
+  mx3:
+    image: prom/mysqld-exporter:v0.16.0
+    restart: unless-stopped
+    networks:
+    - db
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    command:
+    - --mysqld.address=mysql3:3306
     - --mysqld.username=exporter
     environment:
       MYSQLD_EXPORTER_PASSWORD: ${EXP_PASS}
 networks:
   db:
+    name: sre05-db
     external: true
-    name: sre03-db
   obs:
+    name: sre05-obs
     external: true
-    name: sre03-obs

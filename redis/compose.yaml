@@ -1,6 +1,6 @@
-name: sre03-redis
+name: sre05-redis
 services:
-  redis:
+  redis1:
     image: redis:7.4-alpine
     restart: unless-stopped
     networks:
@@ -10,15 +10,17 @@ services:
       options:
         max-size: 20m
         max-file: '3'
-    command:
-    - redis-server
-    - --appendonly
-    - 'yes'
-    - --requirepass
-    - ${REDIS_PASS}
+    hostname: redis1
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: redis1
     volumes:
-    - ./data:/data
-  redis-exporter:
+    - ./data/redis1:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+  rx1:
     image: oliver006/redis_exporter:v1.67.0
     restart: unless-stopped
     networks:
@@ -30,12 +32,80 @@ services:
         max-size: 20m
         max-file: '3'
     environment:
-      REDIS_ADDR: redis://redis:6379
+      REDIS_ADDR: redis://redis1:6379
+      REDIS_PASSWORD: ${REDIS_PASS}
+  redis2:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: redis2
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: redis2
+    volumes:
+    - ./data/redis2:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+  rx2:
+    image: oliver006/redis_exporter:v1.67.0
+    restart: unless-stopped
+    networks:
+    - cache
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    environment:
+      REDIS_ADDR: redis://redis2:6379
+      REDIS_PASSWORD: ${REDIS_PASS}
+  redis3:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: redis3
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: redis3
+    volumes:
+    - ./data/redis3:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+  rx3:
+    image: oliver006/redis_exporter:v1.67.0
+    restart: unless-stopped
+    networks:
+    - cache
+    - obs
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    environment:
+      REDIS_ADDR: redis://redis3:6379
       REDIS_PASSWORD: ${REDIS_PASS}
 networks:
   cache:
+    name: sre05-cache
     external: true
-    name: sre03-cache
   obs:
+    name: sre05-obs
     external: true
-    name: sre03-obs

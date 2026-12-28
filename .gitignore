@@ -1,5 +1,8 @@
 .env
-mysql/03.sql
-mysql/data/
-redis/data/
+*/data/
+.state/
+proxysql/proxysql.cnf
+orchestrator/orc?.json
 ruoyi-backend/uploads/
+__pycache__/
+*.pyc

@@ -1,0 +1,57 @@
+name: sre05-orchestrator
+services:
+  orc1:
+    image: sre05-orc:local
+    restart: unless-stopped
+    networks:
+      db:
+        ipv4_address: ${DB_NET}.21
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: orc1
+    ports:
+    - 127.0.0.1:13001:3000
+    volumes:
+    - ./data/orc1:/state
+    - ./orc1.json:/etc/orchestrator.conf.json:ro
+  orc2:
+    image: sre05-orc:local
+    restart: unless-stopped
+    networks:
+      db:
+        ipv4_address: ${DB_NET}.22
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: orc2
+    ports:
+    - 127.0.0.1:13002:3000
+    volumes:
+    - ./data/orc2:/state
+    - ./orc2.json:/etc/orchestrator.conf.json:ro
+  orc3:
+    image: sre05-orc:local
+    restart: unless-stopped
+    networks:
+      db:
+        ipv4_address: ${DB_NET}.23
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: orc3
+    ports:
+    - 127.0.0.1:13003:3000
+    volumes:
+    - ./data/orc3:/state
+    - ./orc3.json:/etc/orchestrator.conf.json:ro
+networks:
+  db:
+    name: sre05-db
+    external: true

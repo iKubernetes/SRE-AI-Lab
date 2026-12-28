@@ -1,0 +1,29 @@
+name: sre05-proxysql
+services:
+  proxysql:
+    user: "0:0"
+    image: proxysql/proxysql:2.7.3
+    restart: unless-stopped
+    networks:
+    - db
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: proxysql
+    volumes:
+    - ./proxysql.cnf:/etc/proxysql.cnf:ro
+    - ./data:/var/lib/proxysql
+    entrypoint:
+    - proxysql
+    command:
+    - -f
+    - -c
+    - /etc/proxysql.cnf
+    - -D
+    - /var/lib/proxysql
+networks:
+  db:
+    name: sre05-db
+    external: true

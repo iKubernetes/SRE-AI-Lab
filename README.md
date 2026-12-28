@@ -1,88 +1,149 @@
-# 马哥教育 · SRE-AI-Lab v0.3
+# 马哥教育 · SRE-AI-Lab v0.5
 
-单机 Linux 教学版。覆盖 v0.1 业务、v0.2 监控日志、v0.3 负载均衡。双入口独立访问，同一个入口轮询两台 Java 后端。没有入口 VIP、MySQL 复制、Redis Sentinel、链路追踪或自动根因标注。MySQL 和 Redis 均为单点。
+单机 Linux 教学实验。13 个独立 Compose 项目，32 个长期服务。保留若依双前端入口、双 Java 后端及指标日志链路。引入 MySQL GTID 一主两从、ProxySQL 读写分离、Orchestrator 三节点 Raft、Redis 一主两从和三个 Sentinel。
 
-## 1 运行条件
+**这是全新安装包。** 与 v0.3 使用不同的网络、项目名和数据目录，默认宿主机端口相同。请先在旧版目录执行旧版的 ./lab down，或使用另一台虚拟机。不要把旧版的数据目录、配置或 .env 复制到新版。此包不迁移旧数据。先用空白实验机和模拟数据。
 
-建议专用的 x86_64 Linux 虚拟机，8 vCPU、16 GiB 内存、至少 40 GiB 可用空间。使用标准 rootful Docker Engine、Compose v2（建议 2.35.1）、Bash、Python 3.9+、curl、openssl、unzip。需要当前用户可以操作 Docker。首次构建需要 Docker Hub、gcr.io、Maven 仓库及 npm 网络访问。无需在宿主机安装 JDK 或 Node。包中有源码和 SQL，没有预拉镜像和依赖缓存。
+## 1. 快速开始
 
-仅用于隔离教学。cAdvisor 使用 privileged 和主机目录，Alloy 访问 Docker socket，挂载 ro 不能限制 Docker API 操作。仅在可信、无生产数据的实验机启动。保留回环绑定，勿暴露管理端口。使用模拟数据，勿录入真实个人信息。上游示例账号密码公开，首次登录后修改。
+建议 x86_64 Linux 专用虚拟机，16 vCPU、32 GiB RAM、100 GiB 可用磁盘，rootful Docker Engine、Compose v2.35+、Python 3.9+、unzip、curl。当前用户可执行 docker。首次构建需访问 Docker Hub、gcr.io、Maven 及 npm 仓库。包内含 RuoYi-Vue 源码、SQL 和 Orchestrator 源码归档，不含预构建镜像。无需安装 Java、Node 或 Go。
 
-## 2 首次启动
-
-在解压后的根目录运行，保持同一个用户。
-    
+    unzip SRE-AI-Lab-v0.5.zip
+    cd SRE-AI-Lab-v0.5
     chmod +x lab
+    ./lab init
     ./lab check
+    python3 test_offline.py
+    ./lab build
     ./lab up
-    ./lab status
+    ./lab topology
     sleep 60
     ./lab verify
 
-check 自动执行 init，首次生成 .env 和 mysql/03.sql，并逐项目解析配置。up 创建 sre03-web/db/cache/obs 四个独立桥接网络，缺少本地业务镜像时构建，等 MySQL、Redis 就绪后启动其他服务。首次启动可能较慢。若在构建阶段失败，可单独执行 ./lab build 查看失败步骤，再执行 ./lab up。修改源码后也要先 build，再 up。
+init 生成本地随机凭据和运行配置。首次 up 自动创建 sre05-db/cache/web/obs 四个网络，缺少业务镜像时会自动构建。建议先 build 以分开排查联网问题。数据库网络预留 172.29.205.0/24，若与现有路由重叠，首次 up 前修改 .env 的 DB_NET 三段地址并再次 init。运行中不更换地址。Raft 固定使用 .21、.22、.23。
 
-|服务|本地 URL|说明|
-|---|---|---|
-|Web 1、2|http://127.0.0.1:8088 和 http://127.0.0.1:8089|初始 admin / admin123，保留图片验证码|
-|Grafana|http://127.0.0.1:3000/d/sre03|admin，执行 grep '^GF_PASS=' .env 查看初始密码|
-|Prometheus|http://127.0.0.1:9090/targets|11 个抓取目标|
-|Alertmanager|http://127.0.0.1:9093|仅查看告警，没有外发通知|
-|Loki|http://127.0.0.1:3100/ready|日志通过 Grafana Explore 查询|
+**验证边界**：打包环境无 Docker daemon，仅完成 Compose 配置解析、脚本语法、模拟角色与路由检查、压缩包完整性检查。镜像构建、服务运行、切换及业务验收均需在目标机验证。首次实验请按第 3 节逐项验收。不要在生产环境或含真实数据的主机使用。
 
-若 Docker 运行于远程虚拟机，在个人电脑上使用 SSH 隧道，把 user@lab 换成实际地址。
+## 2. 访问方式
 
-    ssh -N -L 8088:127.0.0.1:8088 -L 8089:127.0.0.1:8089 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 user@lab
+| 服务 | 访问地址或内部端口 |
+|---|---|
+| Nginx + Vue | http://127.0.0.1:8088 和 http://127.0.0.1:8089 |
+| Grafana | http://127.0.0.1:3000/d/sre05 ，admin 密码见 grep '^GF_PASS=' .env |
+| Prometheus | http://127.0.0.1:9090/targets ，预期 15 个目标 |
+| Alertmanager | http://127.0.0.1:9093 ，本地告警，无外发通知 |
+| Loki | http://127.0.0.1:3100/ready ，使用 Grafana Explore 查询 |
+| Orchestrator | http://127.0.0.1:13001 、13002、13003，优先查看 topology 中 Leader 对应的节点 |
+| ProxySQL | 内部 proxysql:6033，管理端口 6032 |
+| MySQL | mysql1、mysql2、mysql3 的 3306 |
+| Redis / Sentinel | redis1～3 的 6379，sentinel1～3 的 26379 |
 
-## 3 多实例实验
+若依初始账号 admin，密码 admin123。首次登录及时修改。默认仅回环地址，远程实验可以在本地电脑运行以下命令，把 user@lab 换成实验机地址。
 
-    for i in {1..6}; do
-      curl -sS -D - -o /dev/null http://127.0.0.1:8088/prod-api/captchaImage | grep -i '^X-'
-    done
+    ssh -N -L 8088:127.0.0.1:8088 -L 8089:127.0.0.1:8089 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 13001:127.0.0.1:13001 -L 13002:127.0.0.1:13002 -L 13003:127.0.0.1:13003 user@lab
 
-观察 X-Web 固定、X-Backend 的地址轮换、X-Request-ID 随请求变化。改用 8089 对比。verify 检查两份前端、两入口各 8 次验证码请求的业务码和后端分布、Grafana 与 Alertmanager 健康、Prometheus 目标及核心指标、Loki 四个业务服务日志。它不替代登录、数据写入与文件上传人工验收。
+## 3. 分步部署与验收
 
-1. 在 8088 登录，在系统管理中新建一个临时测试部门，多次刷新，确认不同后端读取一致。通过 8089 查询同一部门，测试完删除临时记录。两个端口在同一域下可能共享 Cookie。
-2. 保持登录，执行 ./lab failover。该脚本短暂停止 app1，验证 web1 的 8 次 GET 请求，再用退出钩子启动 app1。测试期间刷新页面检查登录状态。若中断后实例未恢复，执行 ./lab compose ruoyi-backend start app1。等待启动后再次 verify。
-3. 观察告警时可手工停止 app2 至少 60 秒，访问 Prometheus 的 Alerts 及 Alertmanager，看到 LabTargetDown 后恢复。
+全量 up 已包含下列各步。也可在空环境先执行 init、check、build 后逐项操作。不要直接在单个项目中首次执行 docker compose up，集群初始化和验收由根目录 lab 负责。
 
-       ./lab compose ruoyi-backend stop app2
-       ./lab compose ruoyi-backend start app2
+    ./lab up mysql
+    ./lab verify mysql
+    ./lab up redis
+    ./lab up sentinel
+    ./lab verify redis
+    ./lab up proxysql
+    ./lab verify proxysql
+    ./lab up orchestrator
+    ./lab verify orchestrator
+    ./lab up ruoyi-backend
+    ./lab up nginx
+    for p in loki alloy host-monitoring alertmanager prometheus grafana; do ./lab up "$p" || break; done
+    sleep 60
+    ./lab verify
 
-4. 两个应用共用 Redis、Token 密钥和 ruoyi-backend/uploads。仅 app1 自动启动本地 Quartz，app1 停机时调度暂停。默认任务处于暂停状态，实验期间勿在线修改任务。此方案不提供分布式调度。Nginx 被动重试适用于部分请求，不保证在途写入无损。两个 Web 实例无自动入口切换。
+| 命令 | 关键通过条件 |
+|---|---|
+| verify mysql | 一个可写主库，两副本连接正确、IO/SQL 线程正常，追平指定 GTID 快照，没有额外 GTID，业务表非空 |
+| verify redis | 三个 Sentinel 返回同一主机名，CKQUORUM 成功，实际主节点连接两个副本 |
+| verify proxysql | 运行时 10 组单写、20 组双读。检查普通读、锁定读、事务写入和回滚 |
+| verify orchestrator | 三节点报告同一 Leader，三成员，三个 MySQL 都被发现且检查有效 |
+| verify | 以上全部，另检查两端 Vue、每个入口的双后端分布、Grafana、Alertmanager、目标状态、关键指标及四个业务日志来源 |
 
-## 4 查询与排障
+脚本不会绕过图片验证码。请补做人工验收：从 8088 登录，在系统管理中新建测试部门，刷新多次并在 8089 核对结果，再删除临时记录。两应用共享 Token 密钥、Redis 和上传目录。只有 app1 开启 Quartz 自动启动，不提供调度器高可用。
 
-PromQL 可直接粘贴到 Prometheus 查询框。
+## 4. 读写分离实验
 
-    up{job="springboot"}
-    sum by(instance)(rate(nginx_http_requests_total[2m]))
-    lab:http_rps:rate2m
+单个 ProxySQL 对接两台 RuoYi 的主数据源，若依原生 slave 数据源保持关闭。10 为 Writer，20 为 Reader，使用 read_only 识别角色。副本延迟阈值配置为 10 秒。配置文件只用于首次引导，之后 ProxySQL 从数据目录的 SQLite 配置库加载。lab route 同步更新 runtime 和 disk，规则 1～4 由实验独占。
+
+| 命令 | 行为 |
+|---|---|
+| ./lab route primary | 全部走主库，建立基线 |
+| ./lab route safe | 默认仅将 lab_probe 的普通读取分流，真实若依业务仍走主库 |
+| ./lab route notice | 在 safe 上增加 sys_notice 公告查询分流，适合业务演示 |
+| ./lab route demo | 通用 SELECT 分流，排除部分锁定读。仅用于演示旧读风险 |
+| ./lab stats | 查看查询摘要、命中组、累计次数 |
+
+推荐先切换 notice，在若依“系统管理 → 通知公告”多次查询，然后运行 ./lab stats 查看 sys_notice 的实际命中组。新增、修改公告后立即查询，观察可能的复制延迟。事务持久性不能消除跨事务旧读。demo 可能导致刚更新的数据暂时不可见。演示结束执行 ./lab route safe。没有可用副本时读请求可能失败，不自动承诺回退。
+
+## 5. 切换实验
+
+一次只做一项，先等待全部正常。请用可丢弃的数据。下列命令会实际停止容器并改变拓扑。先保存快照。不要在同一时间重启 Docker、执行 down 或启动其他实验。
+
+    ./lab topology
+    ./lab failover app
+    ./lab verify
+    ./lab failover redis
+    ./lab topology
+    ./lab verify redis
+    ./lab failover mysql
+    ./lab topology
+    ./lab verify mysql
+    ./lab verify proxysql
+
+- app 暂停 app1，连续访问 8 次验证码接口，再启动 app1。等待 JVM 就绪后再 verify。
+- redis 停止当前主节点，等待 Sentinel 选出新主，启动旧节点并检查其回归，随后保存配置。每个 Sentinel 使用独立可写目录。请在已登录浏览器中验证切换后能否继续操作，记录中断时间。
+- mysql 停止当前主库，等待 Orchestrator 提升副本，脚本本身不代替选主。旧主恢复后应为只读。仅在旧主没有复制通道且其 GTID 是新主子集时尝试重新挂载，随后核对代理路由。两次 MySQL 实验至少间隔 90 秒并确认恢复记录。故障期间请求可能失败，脚本不保证零丢失。
+- 若切换失败，先检查 topology、各容器状态和 Orchestrator 恢复记录。脚本在 finally 中尝试重启旧实例，但断电或进程被强杀时不保证完成。若有额外 GTID、双写、双根或数据分歧，停止实验与业务写入，保留各节点数据，核对后从可信快照恢复。不要强行清空复制历史。
+- 仅模拟单机容器停止，无跨主机故障隔离、网络分区 fencing 或 VIP。ProxySQL 只有一个实例。MySQL 和 Redis 均为异步复制，若旧主仍在接受写入，自动提升有双写风险。禁止用于生产。
+
+## 6. 指标和日志
+
+Prometheus 为三套 mysql exporter、三套 redis exporter、双 Nginx、双 JVM、Node、cAdvisor、Prometheus、Alertmanager、Loki 分别抓取指标。Grafana 预置数据源及概览看板。新增复制线程、延迟和 Redis 主节点数规则。指标名称与标签请在首次启动时核对。代理、Sentinel、Orchestrator 本版使用日志、管理接口和脚本核查，未提供专门的 Exporter。
+
     mysql_up
+    mysql_slave_status_seconds_behind_master
     redis_up
+    redis_instance_info
+    up{job="springboot"}
 
-Grafana Explore 选 Loki。先从响应头取请求 ID，再在最后一条中替换 RID。入口使用 JSON 日志，Java 控制台以 rid= 关联。Alloy 只采集本实验 Compose 容器标准输出和错误输出，不含宿主机 journal、MySQL 慢日志文件或 Java 文件日志。
+Alloy 采集本项目容器标准输出与错误输出，不含额外文件日志。以下为 Grafana Explore 的 Loki 查询。
 
-    {service=~"web1|web2"} | json
-    {service=~"app1|app2"} |= "ERROR"
-    {environment="sre03"} |= "RID"
+    {service=~"redis[123]|sentinel[123]"} |= "switch-master"
+    {service=~"orc[123]|mysql[123]|proxysql"}
+    {service=~"web[12]|app[12]"}
+    {environment="sre05"} |= "替换为真实请求ID"
 
-常用命令如下。每个子项目复用根目录 .env，使用 lab compose 包装命令可避免找错环境文件。
+查看请求 ID 及实际处理节点。
 
-    ./lab compose mysql logs --tail=80
+    curl -sS -D - -o /dev/null http://127.0.0.1:8088/prod-api/captchaImage | grep -i '^X-'
+
+## 7. 排障与数据保护
+
+    ./lab status
+    ./lab compose mysql logs --tail=100 mysql1
+    ./lab compose orchestrator logs --tail=80 orc1
+    ./lab compose proxysql logs --tail=80
+    ./lab compose sentinel logs --tail=80 sentinel1
     ./lab compose ruoyi-backend logs --tail=100 app1
-    ./lab compose nginx exec web1 nginx -t
     ./lab compose prometheus exec prometheus promtool check config /etc/prometheus/prometheus.yml
-    ./lab compose alloy logs --tail=80
-    ./lab compose grafana restart
     ./lab down
 
-- 数据库只在空目录首次运行 01 业务表、02 Quartz、03 监控账号 SQL。保留 .env、mysql/03.sql、mysql/data、redis/data 和上传目录，勿在已有数据时单独重建密码。若初始化中断先检查日志，确认备份后在全新目录重试。
-- 502 先检查 app1/app2 的启动日志和数据库状态。若只有监控异常，查看 targets 的 last error。容器指标依赖宿主机 cgroup、Docker API 及数据目录，非标准环境需相应调整 host-monitoring。
-- 日志延迟时查看 Alloy、Loki 日志和宿主机时间。Prometheus 保存 7 天，Loki 使用镜像内置本地配置，未设自动保留期限。关注磁盘空间。down 保留数据卷、绑定目录及外部网络。相同主机上请勿同时启动两份同名实验。
-- 此版固定单机网络。若改变 WEB1、WEB2，保留 BIND=127.0.0.1 以便本机验收。依赖版本未全部锁定，首次安装需联网。
+down 逆序停止，保留网络、数据、登录密钥与配置状态。再次使用 ./lab up 恢复，MySQL 已有数据目录启动时强制只读，脚本核对单根复制拓扑后开放主库。仅重启容器不会执行这一核对。若宿主机重启后没有写节点，先确认拓扑再执行 ./lab up mysql。请同时保留 .env、.state、各 data、uploads 和命名卷。首次初始化中断出现 .state/initializing 时先检查日志，勿删除标记盲目重跑。mysql/fresh.sql 仅供官方镜像在全新空数据目录初始化内部库后清除初始 GTID，严禁在已有实例手工执行。启动脚本不会自动覆盖非空业务库。
 
-## 5 源码与验证边界
+首次拉取失败检查 Docker Hub、gcr.io 及构建网络。cAdvisor 依赖标准 /var/lib/docker、cgroup 和 Docker API。仅在隔离可信环境运行，cAdvisor 使用 privileged，Alloy 可以访问 Docker socket，Sentinel 和 Orchestrator 的内部管理接口不要求认证。禁止发布这些内部端口。不要把初始化后的凭据、日志、数据目录或 Docker 配置输出上传到公开仓库。
 
-source/ 来自 https://github.com/yangzongzhuan/RuoYi-Vue/tree/v3.8.9 ，保留 source/LICENSE。修改包括 Actuator、Micrometer Prometheus、健康和指标路径授权、LabFilter、日志请求标识与日志级别。管理端点走容器 9091，不映射主机。前端在镜像构建阶段编译。部署脚本、监控配置及仪表盘在 source 外部。
+## 8. 源码
 
-交付前完成 Compose v2.35.1 配置解析、脚本语法、配置文件结构及 ZIP 完整性检查。构建机无 Docker daemon，尚未完成镜像构建、运行时配置加载或端到端验收。以上实验为目标验收步骤。
+- source/ 基于 https://github.com/yangzongzhuan/RuoYi-Vue/tree/v3.8.9 ，保留 MIT 许可证。沿用 v0.3 的 Actuator、Micrometer、请求 ID 过滤器和日志改动。
+- orchestrator/upstream.tar.gz 为 https://github.com/percona/orchestrator/commit/63daf1c39d9634164fbaf634103dffe5bcd1ae6a 的源代码快照，含 vendor 和许可证。按其 go.mod 使用 Go 1.26.12 构建，开启 CGO，运行时每个节点使用独立 SQLite 和 Raft 目录。
+- 根目录 lab 是 Python 3 脚本，test_offline.py 使用模拟数据测试分支，verify.py 是实际 HTTP 验收入口的一部分。请通过 ./lab verify 调用。

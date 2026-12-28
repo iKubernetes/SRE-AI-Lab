@@ -1,4 +1,4 @@
-name: sre03-alloy
+name: sre05-alloy
 services:
   alloy:
     image: grafana/alloy:v1.7.5
@@ -21,6 +21,6 @@ services:
 networks:
   obs:
     external: true
-    name: sre03-obs
+    name: sre05-obs
 volumes:
   positions: {}

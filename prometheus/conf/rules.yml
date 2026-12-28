@@ -39,3 +39,25 @@ groups:
       severity: warning
     annotations:
       summary: HighHeap {{ $labels.instance }}
+  - alert: LabReplicaStopped
+    expr: mysql_slave_status_slave_sql_running == 0 or mysql_slave_status_slave_io_running
+      == 0
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: ReplicaStopped
+  - alert: LabReplicationLag
+    expr: mysql_slave_status_seconds_behind_master > 5
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: ReplicationLag
+  - alert: LabRedisMasterCount
+    expr: sum(redis_instance_info{role="master"}) != 1 or absent(redis_instance_info{role="master"})
+    for: 30s
+    labels:
+      severity: warning
+    annotations:
+      summary: RedisMasterCount

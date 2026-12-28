@@ -1,4 +1,4 @@
-name: sre03-prometheus
+name: sre05-prometheus
 services:
   prometheus:
     image: prom/prometheus:v3.2.1
@@ -22,6 +22,6 @@ services:
 networks:
   obs:
     external: true
-    name: sre03-obs
+    name: sre05-obs
 volumes:
   promdata: {}

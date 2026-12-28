@@ -1,5 +1,15 @@
 - targets:
-  - mysql-exporter:9104
+  - mx1:9104
   labels:
-    environment: sre03
-    service_instance: mysql-exporter
+    environment: sre05
+    service_instance: mysql1
+- targets:
+  - mx2:9104
+  labels:
+    environment: sre05
+    service_instance: mysql2
+- targets:
+  - mx3:9104
+  labels:
+    environment: sre05
+    service_instance: mysql3

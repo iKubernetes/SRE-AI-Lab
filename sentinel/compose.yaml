@@ -1,0 +1,66 @@
+name: sre05-sentinel
+services:
+  sentinel1:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: sentinel1
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: sentinel1
+    volumes:
+    - ./data/sentinel1:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+  sentinel2:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: sentinel2
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: sentinel2
+    volumes:
+    - ./data/sentinel2:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+  sentinel3:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks:
+    - cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: '3'
+    hostname: sentinel3
+    environment:
+      PASS: ${REDIS_PASS}
+      NODE: sentinel3
+    volumes:
+    - ./data/sentinel3:/data
+    - ./start.sh:/start.sh:ro
+    command:
+    - sh
+    - /start.sh
+networks:
+  cache:
+    name: sre05-cache
+    external: true

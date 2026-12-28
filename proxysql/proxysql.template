@@ -1,0 +1,22 @@
+datadir="/var/lib/proxysql"
+admin_variables={
+ admin_credentials="labadmin:@ADMIN@"
+ mysql_ifaces="0.0.0.0:6032"
+}
+mysql_variables={
+ interfaces="0.0.0.0:6033"
+ monitor_username="monitor"
+ monitor_password="@MON@"
+ monitor_read_only_interval=1500
+ monitor_replication_lag_interval=2000
+ monitor_writer_is_also_reader=false
+}
+mysql_servers=(
+ @SERVERS@
+)
+mysql_replication_hostgroups=(
+ {writer_hostgroup=10,reader_hostgroup=20,check_type="read_only",comment="sre05"}
+)
+mysql_users=(
+ {username="ruoyi",password="@DB_PASS@",default_hostgroup=10,transaction_persistent=1,active=1}
+)

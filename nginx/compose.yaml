@@ -1,7 +1,7 @@
-name: sre03-nginx
+name: sre05-nginx
 services:
   web1:
-    image: sre03-web:3.8.9
+    image: sre05-web:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -29,7 +29,7 @@ services:
     command:
     - --nginx.scrape-uri=http://web1:8081/status
   web2:
-    image: sre03-web:3.8.9
+    image: sre05-web:3.8.9
     restart: unless-stopped
     networks:
     - web
@@ -59,7 +59,7 @@ services:
 networks:
   web:
     external: true
-    name: sre03-web
+    name: sre05-web
   obs:
     external: true
-    name: sre03-obs
+    name: sre05-obs

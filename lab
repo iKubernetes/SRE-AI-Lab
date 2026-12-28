@@ -1,53 +1,247 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")"
-projects=(mysql redis ruoyi-backend nginx loki alloy host-monitoring alertmanager prometheus grafana)
-dc(){ local name=$1; shift; docker compose --env-file "$PWD/.env" -f "$name/compose.yaml" "$@"; }
-init(){
- if [[ ! -f .env ]]; then
-  (umask 077; echo 'BIND=127.0.0.1
-WEB1=8088
-WEB2=8089' >.env
-  for k in DB_PASS ROOT_PASS EXP_PASS REDIS_PASS TOKEN GF_PASS; do echo "$k=$(openssl rand -hex 24)" >>.env; done)
- fi
- source .env
- (umask 022; cat >mysql/03.sql <<SQL
-CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY '$EXP_PASS';
-GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'%';
-UPDATE ruoyi.sys_user SET status='1' WHERE user_name='ry';
-SQL
- )
- chmod 644 mysql/03.sql
-}
-waitfor(){
- for ((k=0;k<90;k++)); do if "$@" >/dev/null 2>&1; then return; fi; sleep 3; done
- echo "启动超时，请执行 ./lab status 并检查对应服务日志" >&2; return 1
-}
-api(){ curl -fsS --max-time 5 "http://127.0.0.1:$WEB1/prod-api/captchaImage" | grep -Eq '"code"[ ]*:[ ]*200'; }
-case ${1:-help} in
-init) init;;
-check) init; for p in "${projects[@]}"; do dc "$p" config -q; echo "$p OK"; done;;
-build) docker build -t sre03-api:3.8.9 -f ruoyi-backend/Dockerfile source
- docker build -t sre03-web:3.8.9 -f nginx/Dockerfile source/ruoyi-ui;;
-up) "$0" check; source .env
- for net in db cache web obs; do docker network inspect sre03-$net >/dev/null 2>&1 || docker network create sre03-$net; done
- if ! docker image inspect sre03-api:3.8.9 sre03-web:3.8.9 >/dev/null 2>&1; then "$0" build; fi
- for p in "${projects[@]}"; do
-  dc "$p" up -d
-  case $p in
-  mysql) waitfor dc mysql exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -uruoyi ruoyi -e "select count(*) from sys_user"' ;;
-  redis) waitfor dc redis exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASS" redis-cli ping | grep PONG';;
-  esac
- done
- waitfor api; echo "业务入口已响应。约 60 秒后执行 ./lab verify";;
-verify) source .env; python3 verify.py "$WEB1" "$WEB2";;
-failover) source .env; api
- trap 'dc ruoyi-backend start app1' EXIT
- dc ruoyi-backend stop app1
- for i in {1..8}; do api; done
- echo "app1 停机期间连续 8 次请求成功，正在恢复";;
-down) for ((i=9;i>=0;i--)); do dc "${projects[i]}" down; done;;
-status) for p in "${projects[@]}"; do dc "$p" ps; done;;
-compose) shift; dc "$@";;
-*) echo './lab init|check|build|up|status|verify|failover|down|compose PROJECT COMMAND';;
-esac
+#!/usr/bin/env python3
+"""SRE lab v0.5. All commands operate on this installation."""
+import os,sys,time,json,secrets,subprocess as sp,urllib.request,urllib.error,shutil
+from pathlib import Path as P
+os.chdir(P(__file__).resolve().parent)
+projects='mysql redis sentinel proxysql orchestrator ruoyi-backend nginx loki alloy host-monitoring alertmanager prometheus grafana'.split()
+db=['mysql1','mysql2','mysql3']
+rs=['redis1','redis2','redis3']
+sn=['sentinel1','sentinel2','sentinel3']
+args=sys.argv[1:]
+cmd=args[0] if args else 'help'
+part=args[1] if len(args)>1 else ''
+state=P('.state')
+def need(ok,msg):
+ if not ok: raise RuntimeError(msg)
+def run(*a,data=None,show=False):
+ p=sp.run(a,input=data,text=True,stdout=None if show else sp.PIPE,stderr=None if show else sp.PIPE)
+ if p.returncode: raise RuntimeError('命令失败 '+str(a[:3])+' '+(p.stderr or '')[-600:])
+ return (p.stdout or '').strip()
+def dc(n,*a,**kw):
+ need(n in projects,'项目名无效')
+ return run('docker','compose','--env-file','.env','-f',n+'/compose.yaml',*a,**kw)
+def wait(fn,seconds=180):
+ end=time.monotonic()+seconds; why='未就绪'
+ while True:
+  try:
+   res=fn()
+   if res:return res
+  except (RuntimeError,OSError,ValueError) as e:why=str(e)
+  if time.monotonic()>end:raise RuntimeError('等待超时 '+why)
+  time.sleep(3)
+def secret(path,text):
+ p=P(path);p.touch(mode=0o600);p.write_text(text);p.chmod(0o600)
+def render(path):
+ t=P(path).read_text()
+ for k,v in env.items(): t=t.replace('@'+k+'@',v)
+ return t
+def init():
+ global env,peers
+ if not P('.env').exists():
+  need(cmd in ('up','init','check','build') and not state.exists() and not P('mysql/data').exists(),'缺失 .env，请先初始化或恢复原文件')
+  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nDB_NET=172.29.205\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
+ env=dict(l.split('=',1) for l in P('.env').read_text().splitlines() if l and not l.startswith('#'))
+ os.environ.update(env);state.mkdir(exist_ok=True)
+ peers=[env['DB_NET']+'.2'+str(i)+':10008' for i in (1,2,3)]
+ for i,node in enumerate(peers,1):
+  d=dict(ListenAddress=':3000',BackendDB='sqlite3',SQLite3DataFile='/state/orc.db',RaftEnabled=True,RaftDataDir='/state/raft',RaftBind=node,RaftAdvertise=node,RaftNodes=peers,HTTPAdvertise='http://'+node.split(':')[0]+':3000',MySQLTopologyUser='orc',MySQLTopologyPassword=env['ORC'],HostnameResolveMethod='none',MySQLHostnameResolveMethod='@@report_host',DiscoverByShowSlaveHosts=True,InstancePollSeconds=5,RecoveryPeriodBlockSeconds=90,RecoverMasterClusterFilters=['.*'],ApplyMySQLPromotionAfterMasterFailover=True,UseSuperReadOnly=True,AuditToBackendDB=True,ReplicationCredentialsQuery="SELECT 'repl','"+env['REPL']+"','','',''")
+  secret('orchestrator/orc%d.json'%i,json.dumps(d,indent=2))
+ if not P('proxysql/proxysql.cnf').exists(): proxyfile('mysql1')
+def proxyfile(writer):
+ servers=',\n '.join('{address="%s",port=3306,hostgroup=%d,max_replication_lag=10}'%(h,10 if h==writer else 20) for h in db)
+ secret('proxysql/proxysql.cnf',render('proxysql/proxysql.template').replace('@SERVERS@',servers))
+def networks():
+ for n in ('db','cache','obs','web'):
+  name='sre05-'+n
+  try:run('docker','network','inspect',name)
+  except RuntimeError:run('docker','network','create',*(['--subnet',env['DB_NET']+'.0/24'] if n=='db' else []),name)
+def sql(h,q,via='local'):
+ user,pw,host,port={'local':('root','ROOT_PASS','127.0.0.1','3306'),'admin':('labadmin','ADMIN','proxysql','6032'),'app':('ruoyi','DB_PASS','proxysql','6033')}[via]
+ return dc('mysql','exec','-T','-e','MYSQL_PWD='+env[pw],h,'mysql','--connect-timeout=4','-BN','-u'+user,'-h'+host,'-P'+port,*(['ruoyi'] if via=='app' else []),data=q+'\n')
+def status(h):
+ return dict(x.strip().split(': ',1) for x in sql(h,'SHOW REPLICA STATUS\\G').splitlines() if ': ' in x.strip())
+def change(h,w):
+ sql(h,"CHANGE REPLICATION SOURCE TO SOURCE_HOST='%s',SOURCE_USER='repl',SOURCE_PASSWORD='%s',SOURCE_AUTO_POSITION=1,SOURCE_CONNECT_RETRY=3; START REPLICA;"%(w,env['REPL']))
+def bootstrap():
+ for h in db:wait(lambda:sql(h,'SELECT 1')=='1')
+ done=state/'mysql-ready'
+ if not done.exists():
+  need(not (state/'initializing').exists(),'上一次初始化未完成，请先核查数据')
+  need(all(not status(h) and sql(h,"SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='ruoyi'")=='0' for h in db),'检测到非空库或未完成初始化，停止自动导入，请检查数据目录')
+  (state/'initializing').touch()
+  for h in db[1:]:sql(h,'SET GLOBAL super_read_only=ON')
+  sql(db[0],'SET GLOBAL read_only=OFF;\n'+render('mysql/setup.sql'))
+  for h in db[1:]:change(h,db[0])
+  sql(db[0],'USE ruoyi;\n'+P('source/sql/ry_20240629.sql').read_text()+'\n'+P('source/sql/quartz.sql').read_text()+"\nUPDATE sys_user SET status='1' WHERE user_name='ry'; CREATE TABLE lab_probe(id INT PRIMARY KEY); INSERT INTO lab_probe VALUES(1);")
+  done.touch();(state/'initializing').unlink()
+ else:
+  candidates=[h for h in db if not status(h)]
+  need(len(candidates)==1,'拓扑不唯一，保持只读，核查旧主及复制状态')
+  w=candidates[0]
+  if sql(w,'SELECT @@read_only')=='1':
+   need(all(status(h).get('Source_Host')==w and subset(h,w) for h in db if h!=w),'副本存在分歧，拒绝开放写入')
+   sql(w,'SET GLOBAL read_only=OFF')
+ wait(checkdb)
+def subset(h,w):
+ return sql(w,"SELECT GTID_SUBSET('%s',@@global.gtid_executed)"%sql(h,'SELECT @@global.gtid_executed'))=='1'
+def writer():
+ ws=[h for h in db if sql(h,'SELECT @@read_only')=='0']
+ need(len(ws)==1,'写节点异常 '+str(ws));return ws[0]
+def checkdb():
+ w=writer();need(not status(w),'主节点仍有复制通道')
+ g=sql(w,'SELECT @@global.gtid_executed')
+ for h in db:
+  if h==w:continue
+  s=status(h)
+  need(s.get('Source_Host')==w and s.get('Replica_IO_Running')==s.get('Replica_SQL_Running')=='Yes',h+' 复制异常 '+s.get('Last_SQL_Error',''))
+  need(sql(h,"SELECT WAIT_FOR_EXECUTED_GTID_SET('%s',5)"%g)=='0' and subset(h,w),h+' GTID 异常')
+  need(sql(h,'SELECT COUNT(*) FROM ruoyi.sys_user')!='0',h+' 业务表为空')
+ return w
+def redis(h,*a):
+ sen=h in sn
+ return dc('sentinel' if sen else 'redis','exec','-T',*([] if sen else ['-e','REDISCLI_AUTH='+env['REDIS_PASS']]),h,'redis-cli','--raw','-p','26379' if sen else '6379',*a)
+def elected():
+ leaders={redis(h,'SENTINEL','get-master-addr-by-name','mymaster').splitlines()[0] for h in sn}
+ need(len(leaders)==1 and leaders.issubset(rs),'Sentinel 视图 '+str(leaders));return leaders.pop()
+def checkredis(sentinel=True):
+ leader=elected() if sentinel else None
+ if sentinel:
+  for h in sn:need(redis(h,'SENTINEL','ckquorum','mymaster').startswith('OK'),h+' 未达法定人数')
+ masters=[]
+ for h in rs:
+  info=redis(h,'INFO','replication')
+  if 'role:master' in info:
+   masters.append(h);need('connected_slaves:2' in info,'等待副本连接')
+  else:need('master_link_status:up' in info,h+' 未同步')
+ need(len(masters)==1 and (not leader or masters[0]==leader),'Redis 主节点异常')
+ return masters[0]
+def admin(q):return sql('mysql1',q,'admin')
+def route(mode):
+ need(mode in ['primary','safe','notice','demo'],'primary / safe / notice / demo')
+ q='DELETE FROM mysql_query_rules WHERE rule_id BETWEEN 1 AND 4;'
+ for i,pattern,hg in [(1,'FOR UPDATE|FOR SHARE|LOCK IN SHARE MODE',10),(2,'^SELECT .*lab_probe',20),(3,'^SELECT',20),(4,'^SELECT .*FROM sys_notice',20)]:
+  if i==4 and mode!='notice' or i==3 and mode!='demo' or i==2 and mode=='primary':continue
+  q+="\nINSERT INTO mysql_query_rules(rule_id,active,match_digest,destination_hostgroup,apply) VALUES(%d,1,'%s',%d,1);"%(i,pattern,hg)
+ for line in [q,'LOAD MYSQL QUERY RULES TO RUNTIME;','SAVE MYSQL QUERY RULES TO DISK;']:admin(line)
+ (state/'mode').write_text(mode)
+def checkproxy():
+ w=writer();expected=str(100+int(w[-1]))
+ rows=admin("SELECT hostgroup_id,hostname FROM runtime_mysql_servers WHERE status='ONLINE'").splitlines()
+ need(sorted(rows)==sorted([('10' if h==w else '20')+'\t'+h for h in db]),str(rows))
+ ids=sql('mysql1','SELECT @@server_id FROM lab_probe;\nBEGIN;\nSELECT @@server_id FROM lab_probe FOR UPDATE;\nROLLBACK;','app').splitlines()
+ need(len(ids)==2 and ids[-1]==expected and ids[0] in ['101','102','103'] and (ids[0]==expected)==((state/'mode').read_text()=='primary'),'路由不符 '+str(ids))
+ token=secrets.randbelow(100000000)+100
+ result=sql('mysql1',f'BEGIN;\nINSERT INTO lab_probe(id) VALUES({token});\nSELECT @@server_id FROM lab_probe WHERE id={token} FOR UPDATE;\nROLLBACK;', 'app')
+ need(result==expected,'事务写入或回滚验证失败')
+ need(sql(w,f'SELECT COUNT(*) FROM ruoyi.lab_probe WHERE id={token}')=='0','回滚未生效')
+ return '读/锁定读 server_id '+str(ids)
+def api(i,path):
+ with urllib.request.urlopen('http://127.0.0.1:%d/api/%s'%(13001+i,path),timeout=8) as resp:d=json.load(resp)
+ need(not isinstance(d,dict) or d.get('Code')!='ERROR',str(d)[:180]);return d
+def leader():
+ ls={api(i,'raft-leader') for i in range(3)}
+ need(len(ls)==1 and ls.issubset(peers),'等待 Raft 选举 '+str(ls));return peers.index(ls.pop())
+def checkorc():
+ i=leader();need(len(api(i,'raft-peers'))==3,'Raft peers')
+ for h in db:
+  x=api(i,'instance/'+h+'/3306');need(x.get('IsLastCheckValid') and x.get('IsRecentlyChecked'),h+' 未被正常发现')
+ return peers[i]
+checks={'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkproxy,'orchestrator':checkorc}
+builds={'ruoyi-backend':('sre05-api:3.8.9','source'),'nginx':('sre05-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre05-orc:local','orchestrator')}
+def build(n,force=False):
+ if n not in builds:return
+ tag,ctx=builds[n]
+ if not force:
+  try:run('docker','image','inspect',tag);return
+  except RuntimeError:pass
+ run('docker','build','-t',tag,'-f',n+'/Dockerfile',ctx,show=True)
+def up(n):
+ print('启动',n,flush=True);build(n)
+ if n=='proxysql':proxyfile(checkdb())
+ dc(n,'up','-d',show=True)
+ if n=='mysql':bootstrap()
+ if n=='redis' and not (state/'sentinel-ready').exists():wait(lambda:checkredis(False))
+ if n=='sentinel':wait(checkredis);(state/'sentinel-ready').touch()
+ if n=='proxysql':
+  wait(lambda:admin('SELECT COUNT(*) FROM runtime_mysql_servers;'))
+  route((state/'mode').read_text() if (state/'mode').exists() else 'safe')
+  wait(checkproxy)
+ if n=='orchestrator':
+  i=wait(lambda:(leader(),))[0]
+  for h in db:wait(lambda:api(i,'discover/'+h+'/3306'))
+  wait(checkorc)
+def web():
+ with urllib.request.urlopen('http://127.0.0.1:'+env['WEB1']+'/prod-api/captchaImage',timeout=6) as resp:return json.load(resp).get('code')==200
+def drill(n):
+ if n=='app':
+  need(web(),'入口未就绪')
+  try:
+   dc('ruoyi-backend','stop','app1')
+   for _ in range(8):need(web(),'入口不可用')
+  finally:dc('ruoyi-backend','start','app1')
+ elif n=='redis':
+  old=checkredis()
+  try:
+   dc('redis','stop',old)
+   wait(lambda:elected()!=old and 'role:master' in redis(elected(),'INFO','replication'),100)
+  finally:dc('redis','start',old)
+  wait(checkredis);need(elected()!=old,'未发生换主')
+  for h in rs:need(redis(h,'CONFIG','REWRITE')=='OK','Redis 角色未能持久化')
+ elif n=='mysql':
+  old=checkdb();checkproxy();checkorc()
+  others=[h for h in db if h!=old]
+  try:
+   dc('mysql','stop','-t','40',old)
+   def promoted():
+    ws=[h for h in others if sql(h,'SELECT @@read_only')=='0' and not status(h)]
+    return ws[0] if len(ws)==1 else None
+   w=wait(promoted,210)
+   print('新主',w,flush=True)
+   wait(lambda:sql(w,'SELECT COUNT(*) FROM ruoyi.lab_probe')=='1')
+  finally:dc('mysql','start',old)
+  wait(lambda:sql(old,'SELECT @@super_read_only')=='1')
+  need(not status(old) and subset(old,w),'旧主存在分歧或已配置复制，保持只读，请人工核对')
+  change(old,w);wait(checkdb);wait(checkproxy);wait(checkorc)
+ else:raise RuntimeError('failover app|redis|mysql')
+ if n=='app' or (state/'web-ready').exists():wait(web)
+ print('切换实验完成',n)
+def main():
+ if cmd=='help':
+  print('./lab init | check | build [项目] | up [项目] | status | topology | verify [组件] | route safe|notice|demo|primary | stats | failover app|mysql|redis | down | compose 项目 参数');return
+ init()
+ if cmd=='init':return
+ if cmd=='stats':print(admin('SELECT hostgroup,digest_text,count_star FROM stats_mysql_query_digest ORDER BY count_star DESC LIMIT 30'));return
+ if cmd=='check':
+  for n in projects:dc(n,'config','-q',show=True);print(n,'OK')
+ elif cmd=='build':
+  for n in ([part] if part else builds):need(n in builds,'项目无需本地构建');build(n,True)
+ elif cmd=='up':
+  need(not part or part in projects,'未知项目');networks()
+  for n in ([part] if part else projects):up(n)
+  if not part:wait(web,300);(state/'web-ready').touch();print('业务入口就绪，60 秒后运行 ./lab verify')
+ elif cmd=='compose':dc(part,*args[2:],show=True)
+ elif cmd=='status':
+  for n in projects:dc(n,'ps',show=True)
+ elif cmd=='down':
+  for n in reversed(projects):dc(n,'down',show=True)
+ elif cmd=='route':route(part);print(checkproxy())
+ elif cmd=='topology':
+  for h in db:
+   try:print(h,'server_id / read_only',sql(h,'SELECT @@server_id,@@read_only'),'上游',status(h).get('Source_Host','-'))
+   except RuntimeError:print(h,'不可达')
+  for n,f in [('ProxySQL',lambda:admin('SELECT hostgroup_id,hostname,status FROM runtime_mysql_servers')),('Redis',elected),('Raft',lambda:peers[leader()])]:
+   try:print(n,f())
+   except Exception as e:print(n,e)
+ elif cmd=='failover':drill(part or 'app')
+ elif cmd=='verify':
+  need(not part or part in checks,'可选组件 '+str(list(checks)))
+  for n in ([part] if part else ['mysql','redis','proxysql','orchestrator']):print(n,checks[n]())
+  if not part:run(sys.executable,'verify.py',env['WEB1'],env['WEB2'],show=True)
+ else:raise RuntimeError('请运行 ./lab help')
+if __name__=='__main__':
+ try:main()
+ except (RuntimeError,OSError,ValueError) as e:
+  msg=str(e)
+  for k,v in globals().get('env',{}).items():
+   if len(v)>20:msg=msg.replace(v,'***')
+  sys.exit('FAIL '+msg)

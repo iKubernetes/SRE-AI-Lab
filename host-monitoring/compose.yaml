@@ -1,4 +1,4 @@
-name: sre03-host-monitoring
+name: sre05-host-monitoring
 services:
   node:
     image: prom/node-exporter:v1.9.1
@@ -35,4 +35,4 @@ services:
 networks:
   obs:
     external: true
-    name: sre03-obs
+    name: sre05-obs
