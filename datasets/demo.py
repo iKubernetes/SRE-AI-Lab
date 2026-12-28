@@ -10,7 +10,7 @@ def generate(dest):
             t=1767225600000+120000*i
             eid=f'EXP-DEMO-{i+1:02d}'
             folder=Path(tmp)/eid;folder.mkdir();folders.append(folder)
-            save(folder/'run.json',dict(start_ms=t,end_ms=t+60000,status='completed',environment='sre09',scenario='app',experiment_id=eid))
+            save(folder/'run.json',dict(start_ms=t,end_ms=t+60000,status='completed',environment='sre10',scenario='app',experiment_id=eid))
             ev=[(0,'started'),(15000,'stop_requested'),(16000,'stop_completed'),(41000,'start_requested'),(42000,'start_completed'),(48000,'stable')]
             lines(folder/'events.jsonl',[dict(at_ms=t+k,event=v,experiment_id=eid) for k,v in ev])
             req=[]

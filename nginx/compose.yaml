@@ -1,7 +1,7 @@
-name: sre09-nginx
+name: sre10-nginx
 services:
   web1:
-    image: sre09-web:3.8.9
+    image: sre10-web:3.8.9
     restart: unless-stopped
     logging:
       driver: json-file
@@ -30,7 +30,7 @@ services:
     command:
     - --nginx.scrape-uri=http://web1:8081/status
   web2:
-    image: sre09-web:3.8.9
+    image: sre10-web:3.8.9
     restart: unless-stopped
     logging:
       driver: json-file
@@ -59,7 +59,7 @@ services:
     command:
     - --nginx.scrape-uri=http://web2:8081/status
   ha-web1:
-    image: sre09-ha:local
+    image: sre10-ha:local
     hostname: web1
     cap_add:
     - NET_ADMIN
@@ -80,7 +80,7 @@ services:
     ports:
     - ${BIND}:${WEB1}:80
   ha-web2:
-    image: sre09-ha:local
+    image: sre10-ha:local
     hostname: web2
     cap_add:
     - NET_ADMIN
@@ -114,7 +114,7 @@ services:
 networks:
   web:
     external: true
-    name: sre09-web
+    name: sre10-web
   obs:
     external: true
-    name: sre09-obs
+    name: sre10-obs

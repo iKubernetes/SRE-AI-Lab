@@ -46,7 +46,7 @@ def verify(port):
     print('trace_id='+tid,'request_id='+rid,flush=True)
     target={'nginx','parent','java','mysql','redis','web-log','app-log'}
     seen=set();end=time.monotonic()+90;last={}
-    query=parse.urlencode({'query':'{environment="sre09"} |= "'+tid+'"','limit':100})
+    query=parse.urlencode({'query':'{environment="sre10"} |= "'+tid+'"','limit':100})
     while time.monotonic()<end:
         for name,url,fn in [
             ('Tempo','http://127.0.0.1:3200/api/traces/'+tid,evidence),

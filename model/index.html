@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>马哥教育 · SRE 模型实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f7;color:#112c48;font:15px/1.65 system-ui,sans-serif}header{background:#112f4c;color:white;padding:30px max(5%,calc((100% - 1200px)/2));border-bottom:4px solid #20b5ac}h1{font-size:29px;margin:3px 0}small{color:#73e3da;letter-spacing:2px}main{max-width:1240px;margin:auto;padding:22px}section{background:white;border-radius:14px;padding:22px;margin-bottom:16px;box-shadow:0 3px 12px #1232}article{display:grid;grid-template-columns:1fr 1fr;gap:16px}h2{font-size:19px;margin:0 0 12px}#result{font-size:30px;color:#026f69;font-weight:700}#notice{color:#ffddaa}button{border:0;padding:10px 18px;border-radius:7px;background:#007c75;color:white;font:inherit;cursor:pointer;margin:4px 6px 4px 0}button.alt{background:#e4edf5;color:#124467}textarea{background:#f4f8fc;border:1px solid #d4e2ed;padding:14px;width:100%;font:14px/1.55 monospace;border-radius:8px;color:#124467}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dfebf1;text-align:left;padding:8px}progress{width:100%;accent-color:#098f86}#hint{padding:12px;background:#eff9f8;border-left:3px solid #009489}#error{color:#b12c35}#eval{overflow:auto}footer{color:#58718a}svg{width:100%;height:115px} @media(max-width:780px){article{display:block}main{padding:10px}section{padding:14px}}
+</style>
+<header><small>MAGEEDU　/　SRE-AI-LAB　1.0</small><h1>窗口分类与故障诊断</h1><div id="notice"></div></header>
+<main><section id="eval"><h2>模型评估</h2><div id="metrics"></div><details><summary>训练损失曲线与测试集混淆矩阵</summary><div id="chart"></div><div id="matrix"></div></details></section>
+<article><section><h2>输入观测窗口</h2><p id="schema"></p>
+<textarea id="input" rows="19" aria-label="请求 JSON"></textarea><br><button id="run">运行推理</button><button id="reset" class="alt">恢复示例</button><div id="error" role="alert"></div></section>
+<section><h2>诊断候选</h2><div id="result"></div><div id="scores"></div><p id="hint"></p><div id="evidence"></div><p id="more"></p></section></article>
+<footer>分数为模型输出，未做概率校准。正贡献支持第一名，负贡献支持第二名。贡献不代表因果关系。此页面仅给出只读排查建议。</footer></main>
+<script>
+const el=k=>document.getElementById(k),cn={app:'应用实例',web:'Web 入口',db:'数据库代理',mysql:'MySQL',redis:'Redis',normal:'正常',unknown:'证据不足 · 待复核'},pct=x=>(100*x).toFixed(1)+'%';
+function table(k,rows){let t=document.createElement('table');rows.forEach((r,i)=>{let tr=t.insertRow();for(let x of r){let c=document.createElement(i?'td':'th');c.textContent=x;tr.append(c)}});el(k).replaceChildren(t)}
+async function predict(){
+ el('error').textContent='';
+ for(const k of ['result','scores','hint','evidence','more'])el(k).replaceChildren();
+ try{
+ const r=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:el('input').value}),v=await r.json();
+ if(!r.ok)throw Error(v.error);
+ el('result').textContent=cn[v.candidate];el('hint').textContent=v.check;
+ for(const [k,x] of Object.entries(v.scores)){let b=document.createElement('progress');b.max=1;b.value=x;el('scores').append(cn[k]+'　'+pct(x),b)}
+ table('evidence',[['特征','观测值','分差贡献'],...v.evidence.map(e=>[e.feature,e.value,e.contribution])])
+ el('more').textContent='有效特征覆盖率 '+pct(v.coverage)+'。未训练类别 '+(v.untrained.map(k=>cn[k]).join('、')||'无')+'。';
+ }catch(e){el('error').textContent=e.message}
+}
+async function init(){
+ let d=await (await fetch('/model')).json(),v=d.evaluation;
+ el('notice').textContent=(d.synthetic?'合成教学数据 · 不代表真实环境表现':'实验数据 · 仅供辅助判断')+'　｜　'+d.window_seconds+' 秒窗口　｜　'+d.classes.map(k=>cn[k]).join(' / ');
+ el('schema').textContent='保留全部字段，缺失数值填 null。拒判阈值 '+pct(d.threshold)+'。';
+ table('metrics',[['集合','窗口','准确率','Macro F1','多数类基线','拒判数'],...Object.entries(v.metrics).map(([k,x])=>x?[k,x.n,pct(x.accuracy),x.macro_f1.toFixed(3),pct(x.majority_accuracy),x.abstentions]:[k,0,'—','—','—','—'])]);
+ const series=v.curve.map(t=>t.train_loss),mx=Math.max(...series,0.001);
+ el('chart').innerHTML='<svg viewBox="0 0 800 110" preserveAspectRatio="none"><polyline stroke="#07877f" stroke-width="3" fill="none" points="'+series.map((x,i)=>[i*799/(series.length-1),108-104*x/mx].join(',')).join(' ')+'"/></svg>';
+ if(v.metrics.test){let m=v.metrics.test.confusion;table('matrix',[['真实 / 预测',...Object.keys(m)],...Object.entries(m).map(([k,row])=>[k,...Object.values(row)])])}
+ el('reset').onclick=()=>{el('input').value=JSON.stringify(d.sample,null,2);return predict()};el('run').onclick=predict;await el('reset').onclick()
+}
+init().catch(e=>el('error').textContent=e.message)
+</script></html>

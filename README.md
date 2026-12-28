@@ -1,8 +1,20 @@
-# 马哥教育 · SRE-AI-Lab v0.9
+# 马哥教育 · SRE-AI-Lab v1.0
 
 默认单机实验，16 个 Compose 项目、41 个常驻服务和 1 个一次性卷初始化服务。两个 Nginx、两个 ProxySQL 分别配有独立的 Keepalived，两个 VIP 可独立漂移。保留若依双实例、Redis Sentinel、MySQL GTID、Orchestrator、Prometheus、Grafana、Loki 与 Alloy。可选三机入口详见 edge/README.md。
 
-**请在空目录全新安装。** 不导入旧版 .env、.state 或数据库目录。若旧版本已运行，请先在其原目录执行旧版 ./lab down，避免宿主机端口冲突。新版独立使用 sre09 前缀，不迁移数据。不要同时运行两版。
+**请在空目录全新安装。** 不导入旧版 .env、.state 或数据库目录。若旧版本已运行，请先在其原目录执行旧版 ./lab down，避免宿主机端口冲突。新版独立使用 sre10 前缀，不迁移数据。不要同时运行两版。
+
+### V1.0 · 训练、评估、推理与只读诊断
+
+详细步骤见 [MODELS.md](MODELS.md)。仅需 Python 3.9+，无需 Docker、GPU 或第三方包即可从内置的合成数据训练一个 CPU 分类器。下面的步骤在解压目录执行。已存在同名模型时请改用 ./lab model serve demo 或使用新名称训练。
+
+    chmod +x lab
+    ./lab model demo
+    ./lab model serve demo
+
+浏览器打开 http://127.0.0.1:8090 。按 Ctrl+C 停止。合成样例仅有正常和应用实例两类，不代表真实故障诊断效果。完整环境额外支持 ./lab ops 读取当前观测证据，已训练真实模型后可选 ./lab ops --model real01 。该流程不执行自动修复。可选第 17 个 Compose 项目 model 不随默认 up 启动。
+
+已在本机实际运行模型训练、评估、批量诊断、推理 HTTP 接口和浏览器交互。实时采样用隔离 HTTP 模拟端点测试，未在真实 Docker 集群做联调。
 
 ### V0.9 · 从实验记录到监督学习样本
 
@@ -28,27 +40,27 @@
 
 ### V0.7 新增调用链实验
 
-参见 [TRACING.md](TRACING.md)。若依 API 由 Nginx 创建 Trace，上下文传至 Java Agent，Collector 汇聚后发往 Tempo。Grafana 新增追踪看板 http://127.0.0.1:3000/d/trace09 。业务镜像构建需要 Maven Central 下载 Java Agent 2.14.0 并通过 SHA-256 校验。请使用全新的 .env 和网段，避免旧网络与新版冲突。
+参见 [TRACING.md](TRACING.md)。若依 API 由 Nginx 创建 Trace，上下文传至 Java Agent，Collector 汇聚后发往 Tempo。Grafana 新增追踪看板 http://127.0.0.1:3000/d/trace10 。业务镜像构建需要 Maven Central 下载 Java Agent 2.14.0 并通过 SHA-256 校验。请使用全新的 .env 和网段，避免旧网络与新版冲突。
 
 ### 从交付包恢复 Git 历史
 
 普通解压即可使用，不要求 Git。ZIP 根目录的 history.bundle 是独立 Git 历史。要查看历史，在解压目录运行以下命令。新克隆目录不包含原目录的临时凭据、运行数据及 bundle。
 
-    git clone history.bundle ../sre09-git
-    cd ../sre09-git
+    git clone history.bundle ../sre10-git
+    cd ../sre10-git
     git log --oneline --decorate
-    git diff --stat v0.8 v0.9
+    git diff --stat v0.9 v1.0
     git worktree add --detach ../sre05-review v0.5
 
-V0.5 的 ZIP 没有 .git。标签 v0.5 是用原包的 658 个文件新建的快照，原包 SHA-256 为 80a8dbcabfb8ec2b6859970a182f4d23285eeca85c73c91fdead3e96a3c76cc1。v0.6、v0.7、v0.8 和 v0.9 依次在此基础上修订。未推送到任何远程。旧标签仅用于版本核对，请勿在运行目录切换标签。
+V0.5 的 ZIP 没有 .git。标签 v0.5 是用原包的 658 个文件新建的快照，原包 SHA-256 为 80a8dbcabfb8ec2b6859970a182f4d23285eeca85c73c91fdead3e96a3c76cc1。v0.6、v0.7、v0.8、v0.9 和 v1.0 依次在此基础上修订。未推送到任何远程。旧标签仅用于版本核对，请勿在运行目录切换标签。
 
 ### 双 VIP 的验证路径
 
 | 入口 | 默认地址 | 流向 |
 |---|---|---|
-| 统一 Web | http://127.0.0.1:8080 | vip-client 转发至 172.29.213.250:80，再由持有 VIP 的 Nginx 分发 |
+| 统一 Web | http://127.0.0.1:8080 | vip-client 转发至 172.29.215.250:80，再由持有 VIP 的 Nginx 分发 |
 | 独立 Web | 8088 / 8089 | 分别直连 web1 / web2，用于对照 |
-| Java JDBC | 172.29.212.250:6033 | px1 或 px2，管理端口不发布 |
+| Java JDBC | 172.29.214.250:6033 | px1 或 px2，管理端口不发布 |
 
 每个 ha 容器拥有网络命名空间，其对应业务容器共享该空间。两组均以单播 VRRP 在 .31 和 .32 间选举，优先级 150 / 100，自动抢占。Web 探测首页，数据库探测经本地 ProxySQL 发往写组的只读状态查询。两组独立判定，数据库故障不强制 Web VIP 漂移。Web 首页正常不代表业务 API 正常。8080 是便于宿主机访问内部 VIP 的单点转发器。单机网络仅验证服务级切换。
 
@@ -69,8 +81,8 @@ V0.5 的 ZIP 没有 .git。标签 v0.5 是用原包的 658 个文件新建的快
 
 建议 x86_64 Linux 专用虚拟机，16 vCPU、32 GiB RAM、100 GiB 可用磁盘，rootful Docker Engine、Compose v2.35+、Python 3.9+、unzip、curl。当前用户可执行 docker。首次构建需访问 Docker Hub、gcr.io、Maven 及 npm 仓库。包内含 RuoYi-Vue 源码、SQL 和 Orchestrator 源码归档，不含预构建镜像。无需安装 Java、Node 或 Go。
 
-    unzip SRE-AI-Lab-v0.9.zip
-    cd SRE-AI-Lab-v0.9
+    unzip SRE-AI-Lab-v1.0.zip
+    cd SRE-AI-Lab-v1.0
     chmod +x lab
     ./lab init
     ./lab check
@@ -82,7 +94,7 @@ V0.5 的 ZIP 没有 .git。标签 v0.5 是用原包的 658 个文件新建的快
     ./lab trace
     ./lab verify
 
-init 生成本地随机凭据和运行配置。首次 up 自动创建 sre09-db/cache/web/obs 四个网络，缺少业务镜像时会自动构建。建议先 build 以分开排查联网问题。数据库网络预留 172.29.212.0/24，Web 网络预留 172.29.213.0/24，若与现有路由重叠，首次 up 前修改 .env 的 DB_NET 或 WEB_NET 三段地址并再次 init。运行中不更换地址。Raft 固定使用 .21、.22、.23。
+init 生成本地随机凭据和运行配置。首次 up 自动创建 sre10-db/cache/web/obs 四个网络，缺少业务镜像时会自动构建。建议先 build 以分开排查联网问题。数据库网络预留 172.29.214.0/24，Web 网络预留 172.29.215.0/24，若与现有路由重叠，首次 up 前修改 .env 的 DB_NET 或 WEB_NET 三段地址并再次 init。运行中不更换地址。Raft 固定使用 .21、.22、.23。
 
 **验证边界**：打包环境无 Docker daemon，完成 Compose 解析、脚本语法、离线测试、压缩包检查。使用独立的 Collector 0.123.0 与 Tempo 2.7.2 在本地发送并查询合成 Span，测试时修改了服务地址和存储路径。Java Agent 已在独立 JRE 21 加载，容器内 JRE 8 尚待验证。镜像构建、服务运行、切换及业务验收均需在目标机验证。首次实验请按第 3 节逐项验收。不要在生产环境或含真实数据的主机使用。
 
@@ -93,13 +105,13 @@ init 生成本地随机凭据和运行配置。首次 up 自动创建 sre09-db/c
 | Nginx + Vue | http://127.0.0.1:8088 和 http://127.0.0.1:8089 |
 | Tempo | http://127.0.0.1:3200/ready ，链路保留 24 小时（本地存储） |
 | OTLP/HTTP | 本机 4318，仅用于发送测试 Span |
-| 实验事件 | http://127.0.0.1:9188/health ，看板 http://127.0.0.1:3000/d/experiments09 |
-| Grafana | http://127.0.0.1:3000/d/sre09 ，admin 密码见 grep '^GF_PASS=' .env |
+| 实验事件 | http://127.0.0.1:9188/health ，看板 http://127.0.0.1:3000/d/experiments10 |
+| Grafana | http://127.0.0.1:3000/d/sre10 ，admin 密码见 grep '^GF_PASS=' .env |
 | Prometheus | http://127.0.0.1:9090/targets ，预期 18 个目标 |
 | Alertmanager | http://127.0.0.1:9093 ，告警发往本地 events |
 | Loki | http://127.0.0.1:3100/ready ，使用 Grafana Explore 查询 |
 | Orchestrator | http://127.0.0.1:13001 、13002、13003，优先查看 topology 中 Leader 对应的节点 |
-| ProxySQL | 内部 px1、px2 的 6033，默认数据库 VIP 172.29.212.250:6033，管理端口 6032 |
+| ProxySQL | 内部 px1、px2 的 6033，默认数据库 VIP 172.29.214.250:6033，管理端口 6032 |
 | MySQL | mysql1、mysql2、mysql3 的 3306 |
 | Redis / Sentinel | redis1～3 的 6379，sentinel1～3 的 26379 |
 
@@ -191,7 +203,7 @@ Alloy 采集本项目容器标准输出与错误输出，不含额外文件日�
     {service=~"redis[123]|sentinel[123]"} |= "switch-master"
     {service=~"orc[123]|mysql[123]|proxysql"}
     {service=~"web[12]|app[12]"}
-    {environment="sre09"} |= "替换为真实请求ID"
+    {environment="sre10"} |= "替换为真实请求ID"
 
 查看请求 ID 及实际处理节点。
 

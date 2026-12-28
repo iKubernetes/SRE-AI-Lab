@@ -1,15 +1,15 @@
 - targets:
   - mx1:9104
   labels:
-    environment: sre09
+    environment: sre10
     service_instance: mysql1
 - targets:
   - mx2:9104
   labels:
-    environment: sre09
+    environment: sre10
     service_instance: mysql2
 - targets:
   - mx3:9104
   labels:
-    environment: sre09
+    environment: sre10
     service_instance: mysql3

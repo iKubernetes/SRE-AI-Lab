@@ -1,5 +1,5 @@
 - targets:
   - loki:3100
   labels:
-    environment: sre09
+    environment: sre10
     service_instance: loki

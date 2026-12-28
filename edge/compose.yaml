@@ -1,6 +1,6 @@
-name: sre09-edge
+name: sre10-edge
 x-ha: &ha
-  image: sre09-ha:local
+  image: sre10-ha:local
   restart: unless-stopped
   network_mode: host
   cap_add: [NET_ADMIN, NET_RAW]

@@ -1,4 +1,4 @@
-name: sre09-grafana
+name: sre10-grafana
 services:
   grafana:
     image: grafana/grafana:11.6.0
@@ -21,6 +21,6 @@ services:
 networks:
   obs:
     external: true
-    name: sre09-obs
+    name: sre10-obs
 volumes:
   grafdata: {}

@@ -122,7 +122,7 @@ def execute(lab,opt):
     folder.mkdir(mode=0o700)
     meta=dict(experiment_id=folder.name,scenario=scenario,start_ms=t,status='running',profile=opt.profile,
               target_rps=opt.rps,baseline_s=opt.before,observation_s=opt.after,hold_s=opt.hold if scenario in ('baseline','app') else None,
-              environment='sre09',label_status='pending_review',recorder_errors=0)
+              environment='sre10',label_status='pending_review',recorder_errors=0)
     save(folder/'run.json',meta)
     traffic=Traffic(lab.env['WEBVIP'],opt.profile,opt.rps,folder)
     def emit(name,**fields):

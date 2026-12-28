@@ -1,5 +1,5 @@
 - targets:
   - alertmanager:9093
   labels:
-    environment: sre09
+    environment: sre10
     service_instance: alertmanager

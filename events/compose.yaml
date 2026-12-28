@@ -1,4 +1,4 @@
-name: sre09-events
+name: sre10-events
 services:
   events:
     image: python:3.12-alpine
@@ -13,6 +13,6 @@ services:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
 networks:
-  obs: {external: true, name: sre09-obs}
+  obs: {external: true, name: sre10-obs}
 volumes:
   history: {}

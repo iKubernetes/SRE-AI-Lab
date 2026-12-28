@@ -1,7 +1,7 @@
-name: sre09-orchestrator
+name: sre10-orchestrator
 services:
   orc1:
-    image: sre09-orc:local
+    image: sre10-orc:local
     restart: unless-stopped
     networks:
       db:
@@ -18,7 +18,7 @@ services:
     - ./data/orc1:/state
     - ./orc1.json:/etc/orchestrator.conf.json:ro
   orc2:
-    image: sre09-orc:local
+    image: sre10-orc:local
     restart: unless-stopped
     networks:
       db:
@@ -35,7 +35,7 @@ services:
     - ./data/orc2:/state
     - ./orc2.json:/etc/orchestrator.conf.json:ro
   orc3:
-    image: sre09-orc:local
+    image: sre10-orc:local
     restart: unless-stopped
     networks:
       db:
@@ -53,5 +53,5 @@ services:
     - ./orc3.json:/etc/orchestrator.conf.json:ro
 networks:
   db:
-    name: sre09-db
+    name: sre10-db
     external: true

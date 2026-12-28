@@ -1,0 +1,17 @@
+name: sre10-inference
+services:
+  inference:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    working_dir: /work
+    command: ["python", "-Bu", "-m", "model.service"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - .:/work/model:ro
+      - ../models/${MODEL_NAME:-demo}:/artifact:ro
+    ports: ["127.0.0.1:8090:8090"]
+    networks: [obs]
+networks:
+  obs: {external: true, name: sre10-obs}

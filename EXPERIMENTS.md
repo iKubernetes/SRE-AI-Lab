@@ -4,7 +4,7 @@
 
 ## 1. 运行条件与入口
 
-用独立 Linux 实验机，准备可丢弃的模拟数据和快照。执行前确保 ./lab verify、./lab topology 正常，Docker、主机和采集系统时钟一致。先读 README.md 的网络、权限、持久化和异步复制说明。禁止指向生产系统。采用新的 sre09 项目名，数据库和 Web 默认网段分别为 172.29.212.0/24、172.29.213.0/24。不能直接套用上一版的 .env 或数据目录。
+用独立 Linux 实验机，准备可丢弃的模拟数据和快照。执行前确保 ./lab verify、./lab topology 正常，Docker、主机和采集系统时钟一致。先读 README.md 的网络、权限、持久化和异步复制说明。禁止指向生产系统。采用新的 sre10 项目名，数据库和 Web 默认网段分别为 172.29.214.0/24、172.29.215.0/24。不能直接套用上一版的 .env 或数据目录。
 
     ./lab verify events
     ./lab experiment run baseline --before 10 --hold 20 --after 10 --rps 2
@@ -62,14 +62,14 @@
 
 ## 4. 交叉核对观测证据
 
-- Grafana 实验看板 http://127.0.0.1:3000/d/experiments09 展示通知累计、采集状态、业务速率和事件日志。Loki 查询使用下方语句。Trace 查询参考 TRACING.md。
+- Grafana 实验看板 http://127.0.0.1:3000/d/experiments10 展示通知累计、采集状态、业务速率和事件日志。Loki 查询使用下方语句。Trace 查询参考 TRACING.md。
 - 从 requests.jsonl 取一个非空 trace_id，在 Tempo 检索调用链，在 Loki 按 request_id 核对日志。连不上入口的请求可能没有 ID。
 - Alertmanager 向 http://events:9188/alerts 发送 firing 与 resolved。Prometheus 默认每 10 秒采样，部分规则有 30 秒持续条件，短时故障可能无告警。事件库以接收时间关联实验开始至结束后 120 秒，可能包含无关或重复通知。用 fingerprint、startsAt、实例和事件时间人工核实。告警不自动作为根因标签。
 - 本机 http://127.0.0.1:9188/events?after=0 返回最多 500 条记录，使用最后一条 id 作为 after 继续分页，可附加 from、to 毫秒时间戳。SQLite 位于 events 命名卷，独立于宿主机 runs 目录，两者均无自动清理策略。
 
     {service="events"} |= "替换为实验编号"
     {service="events"} | json | kind=~"firing|resolved"
-    {environment="sre09"} |= "替换为一个请求ID"
+    {environment="sre10"} |= "替换为一个请求ID"
 
 ## 5. 中断与恢复
 

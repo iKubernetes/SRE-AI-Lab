@@ -20,7 +20,7 @@ def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def clean(folder):
     meta=load(folder/'run.json');eid=folder.name
     check(meta['experiment_id']==eid and meta['status']=='completed','仅接收已完成且编号一致的实验 '+eid)
-    check(meta['environment'] in ('sre08','sre09') and meta['scenario'] in ['baseline',*LABELS[1:6]],'未知实验格式')
+    check(meta['environment'] in ('sre08','sre09','sre10') and meta['scenario'] in ['baseline',*LABELS[1:6]],'未知实验格式')
     start,end=meta['start_ms'],meta['end_ms']
     check(type(start)==type(end)==int and 0<start<end<=start+3600000,'无效实验时间')
     seen=set();rows=[];drops=Counter()

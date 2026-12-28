@@ -1,4 +1,4 @@
-name: sre09-alertmanager
+name: sre10-alertmanager
 services:
   alertmanager:
     image: prom/alertmanager:v0.28.1
@@ -18,6 +18,6 @@ services:
 networks:
   obs:
     external: true
-    name: sre09-obs
+    name: sre10-obs
 volumes:
   alerts: {}

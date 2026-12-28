@@ -6,7 +6,7 @@ discovery.relabel "lab" {
   targets = discovery.docker.lab.targets
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
-    regex = "sre09-.*"
+    regex = "sre10-.*"
     action = "keep"
   }
   rule {
@@ -17,7 +17,7 @@ discovery.relabel "lab" {
 loki.source.docker "lab" {
   host = "unix:///var/run/docker.sock"
   targets = discovery.relabel.lab.output
-  labels = { environment = "sre09" }
+  labels = { environment = "sre10" }
   forward_to = [loki.write.lab.receiver]
 }
 loki.write "lab" {
