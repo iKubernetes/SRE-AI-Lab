@@ -1,4 +1,4 @@
-name: sre08-loki
+name: sre09-loki
 services:
   loki:
     image: grafana/loki:3.4.2
@@ -19,6 +19,6 @@ services:
 networks:
   obs:
     external: true
-    name: sre08-obs
+    name: sre09-obs
 volumes:
   lokidata: {}

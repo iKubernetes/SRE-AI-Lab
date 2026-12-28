@@ -1,4 +1,4 @@
-name: sre08-proxysql
+name: sre09-proxysql
 services:
   px1:
     user: 0:0
@@ -24,7 +24,7 @@ services:
     depends_on:
     - ha-px1
   ha-px1:
-    image: sre08-ha:local
+    image: sre09-ha:local
     hostname: px1
     cap_add:
     - NET_ADMIN
@@ -67,7 +67,7 @@ services:
     depends_on:
     - ha-px2
   ha-px2:
-    image: sre08-ha:local
+    image: sre09-ha:local
     hostname: px2
     cap_add:
     - NET_ADMIN
@@ -88,5 +88,5 @@ services:
       DB_PASS: ${DB_PASS}
 networks:
   db:
-    name: sre08-db
+    name: sre09-db
     external: true

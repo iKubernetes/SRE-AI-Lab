@@ -1,5 +1,5 @@
 - targets:
   - cadvisor:8080
   labels:
-    environment: sre08
+    environment: sre09
     service_instance: cadvisor

@@ -30,4 +30,4 @@ datasources:
       spanStartTimeShift: -30s
       spanEndTimeShift: 30s
       customQuery: true
-      query: '{environment="sre08"} |= "$${__span.traceId}"'
+      query: '{environment="sre09"} |= "$${__span.traceId}"'

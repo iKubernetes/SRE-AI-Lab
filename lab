@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SRE lab v0.8. All commands operate on this installation."""
+"""SRE lab v0.9. All commands operate on this installation."""
 import os,sys,time,json,secrets,subprocess as sp,urllib.request,urllib.error,shutil
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parent)
@@ -48,9 +48,9 @@ def init():
  global env,peers
  if not P('.env').exists():
   need(cmd in ('up','init','check','build') and not state.exists() and not P('mysql/data').exists(),'缺失 .env，请先初始化或恢复原文件')
-  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nWEBVIP=8080\nWEB_NET=172.29.211\nDB_NET=172.29.210\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
+  secret('.env','BIND=127.0.0.1\nWEB1=8088\nWEB2=8089\nWEBVIP=8080\nWEB_NET=172.29.213\nDB_NET=172.29.212\n'+''.join(k+'='+secrets.token_hex(24)+'\n' for k in 'ROOT_PASS DB_PASS REPL MON EXP_PASS ORC ADMIN TOKEN REDIS_PASS GF_PASS'.split()))
  env=dict(l.split('=',1) for l in P('.env').read_text().splitlines() if l and not l.startswith('#'))
- need('WEB_NET' in env and 'WEBVIP' in env,'请使用全新 V0.8 配置')
+ need('WEB_NET' in env and 'WEBVIP' in env,'请使用全新 V0.9 配置')
  need(env['WEB_NET']!=env['DB_NET'],'两个 VIP 网络不得重叠')
  env.setdefault('DB_ENDPOINT',env['DB_NET']+'.250')
  os.environ.update(env);state.mkdir(exist_ok=True)
@@ -64,7 +64,7 @@ def proxyfile(writer):
  secret('proxysql/proxysql.cnf',render('proxysql/proxysql.template').replace('@SERVERS@',servers))
 def networks():
  for n in ('db','cache','obs','web'):
-  name='sre08-'+n
+  name='sre09-'+n
   try:run('docker','network','inspect',name)
   except RuntimeError:run('docker','network','create',*(['--subnet',env[n.upper()+'_NET']+'.0/24','--aux-address','vip='+env[n.upper()+'_NET']+'.250'] if n in ('db','web') else []),name)
 proxy='px1'
@@ -214,7 +214,7 @@ def eventcheck():
  need(request('/health')['ok'],'events offline')
  return 'events OK'
 checks={'events':eventcheck,'trace':tracecheck,'mysql':checkdb,'redis':checkredis,'sentinel':checkredis,'proxysql':checkpair,'ha':checkha,'orchestrator':checkorc}
-builds={'ha':('sre08-ha:local','ha'),'ruoyi-backend':('sre08-api:3.8.9','source'),'nginx':('sre08-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre08-orc:local','orchestrator')}
+builds={'ha':('sre09-ha:local','ha'),'ruoyi-backend':('sre09-api:3.8.9','source'),'nginx':('sre09-web:3.8.9','source/ruoyi-ui'),'orchestrator':('sre09-orc:local','orchestrator')}
 def build(n,force=False):
  if n not in builds:return
  tag,ctx=builds[n]
@@ -277,7 +277,11 @@ def drill(n):
  print('切换实验完成',n)
 def main():
  if cmd=='help':
-  print('./lab init | check | build [项目] | up [项目] | experiment --help | status | trace | topology | verify [组件] | edge-check | route safe|notice|demo|primary | stats | failover web|db|app|mysql|redis | down | compose 项目 参数');return
+  print('./lab init | check | build [项目] | up [项目] | dataset --help | experiment --help | status | trace | topology | verify [组件] | edge-check | route safe|notice|demo|primary | stats | failover web|db|app|mysql|redis | down | compose 项目 参数');return
+ if cmd=='dataset':
+  from datasets.pipeline import main as dataset
+  try:return dataset(args[1:])
+  except (TypeError,AttributeError,KeyError) as exc:raise RuntimeError('数据集输入格式错误 '+str(exc)) from exc
  if cmd=='experiment':
   from experiments.controller import main as experiment
   return experiment(sys.modules[__name__],args[1:])

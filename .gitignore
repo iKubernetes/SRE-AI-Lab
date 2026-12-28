@@ -7,3 +7,4 @@ ruoyi-backend/uploads/
 __pycache__/
 *.pyc
 runs/
+/artifacts/

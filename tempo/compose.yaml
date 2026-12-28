@@ -1,4 +1,4 @@
-name: sre08-tempo
+name: sre09-tempo
 services:
   tempo-init:
     image: alpine:3.22
@@ -18,6 +18,6 @@ services:
     networks: [obs]
     ports: ["127.0.0.1:3200:3200"]
 networks:
-  obs: {external: true, name: sre08-obs}
+  obs: {external: true, name: sre09-obs}
 volumes:
   traces: {}

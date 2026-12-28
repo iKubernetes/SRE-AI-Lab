@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>马哥教育 · SRE 样本复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#122c46;font:15px/1.65 system-ui,sans-serif}header{background:#102940;color:white;padding:24px 5%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{margin:0;font-size:24px}small{color:#5dd6ce;letter-spacing:2px}main{max-width:1350px;margin:auto;padding:22px}section,aside{background:white;border:1px solid #dde6ee;border-radius:15px;padding:20px;min-width:0}article{display:grid;grid-template-columns: minmax(230px,29%) 1fr;gap:16px}button,select{font:inherit;border:1px solid #cfdeed;color:inherit;background:white;padding:7px 12px;border-radius:8px;cursor:pointer;margin:3px}button:hover,.on{background:#e2f1ff;color:#174f9b}.go{background:#087973;color:white;border:none}#items{max-height:65vh;overflow:auto}#items button{text-align:left;width:96%;font-size:14px}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:16px 0}#grid div{background:#f2f6fc;padding:12px;border-radius:9px;color:#54677c;font-size:13px}strong{display:block;font-size:20px;color:#162f4d}pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px;margin:0 0 10px;overflow-wrap:anywhere}#status{font-weight:bold;color:#00736c}#summary{margin:10px 0 20px}progress{accent-color:#008780;width:100%}#quality{color:#9c5010}input{max-width:100%}@media(max-width:760px){article{grid-template-columns:1fr}#items{max-height:170px}}
+</style>
+<header><div><small>MAGEEDU　/　SRE AI LAB　09</small><h1>实验窗口复核</h1></div><div id="badge"></div></header>
+<main><div id="summary"><span id="status"></span>　<button class="go" id="save">下载复核结果</button>　导入已保存结果 <input type="file" id="restore" accept=".json"><progress id="bar"></progress>
+选择标签即记录当前判断。建议值不会自动提交。关闭页面前请下载结果。</div>
+<article><aside><select id="filter"><option value="">所有实验</option></select><div id="items"></div></aside>
+<section><h2 id="title"></h2><div id="hint"></div><div id="quality"></div><div id="choices"></div>
+<button id="prev">← 上一条</button><button id="next">下一条 →</button><button id="undo">撤销当前判断</button>
+<div id="grid"></div><details open><summary>事件时间线 · UTC</summary><pre id="timeline"></pre></details>
+<details><summary>关联 Trace ID 与原始特征名</summary><pre id="details"></pre></details>
+<p>标签表示实验状态。即使请求没有失败，实例仍可能处于停机状态。证据不足请选择“不确定”。缺失数据显示为 —。</p></section></article></main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id), labels=['正常','应用实例','Web 入口','数据库代理','Redis','MySQL','不确定','排除'];
+let decisions={},idx=0;
+const ts=n=>new Date(n).toISOString().slice(11,23);
+const label=k=>labels[data.labels.indexOf(k)]||'待复核';
+const names={requests:'请求数',error_ratio:'失败比例',p95_ms:'成功 p95 · ms',app_up:'可抓取应用数',web_up:'Nginx 在线',mysql_up:'MySQL 在线',redis_up:'Redis 在线',app_rps:'应用 RPS',lag_s:'最大复制延迟 · s',logs_count:'日志条数',logs_errors:'疑似错误日志',alerts_count:'告警状态通知',alerts_firing:'触发通知'};
+el('badge').textContent=(Object.values(data.quality)[0].mode==='synthetic'?'合成教学样例':'实验记录')+'　'+data.snapshot.slice(0,10);
+for(const id of Object.keys(data.quality))el('filter').add(new Option(id,id));
+function visible(){return data.rows.map((r,i)=>i).filter(i=>!el('filter').value||data.rows[i].experiment_id===el('filter').value)}
+function step(d){const v=visible();idx=v[Math.max(0,Math.min(v.length-1,v.indexOf(idx)+d))];show()}
+function show(){
+ const r=data.rows[idx], q=data.quality[r.experiment_id], n=Object.keys(decisions).length;
+ el('bar').max=data.rows.length;el('bar').value=n;el('status').textContent='已复核 '+n+' / '+data.rows.length;
+ el('items').replaceChildren();
+ for(const i of visible()){let b=document.createElement('button'),w=data.rows[i];b.textContent=(i+1)+'　'+ts(w.start_ms).slice(0,8)+'　'+label(decisions[w.id]);b.onclick=()=>{idx=i;show()};if(i===idx)b.className='on';el('items').append(b)}
+ const a=el('items').querySelector('.on');if(a)el('items').scrollTop=a.offsetTop-el('items').firstChild.offsetTop-100;
+ el('title').textContent=r.experiment_id+'　'+new Date(r.start_ms).toISOString()+' — '+ts(r.end_ms);
+ el('hint').textContent='场景 '+r.scenario+'　候选 '+label(r.suggestion)+'　人工判断 '+label(decisions[r.id]);
+ el('quality').textContent='采集方式 '+q.mode+'　'+q.issues.slice(0,6).join(' · ')+(q.recorder_errors?'　事件记录缺失':'')+(!q.alerts_available?'　无告警文件':'');
+ el('choices').replaceChildren();
+ data.labels.forEach(k=>{let b=document.createElement('button');b.textContent=label(k);b.onclick=()=>{decisions[r.id]=k;show()};if(decisions[r.id]===k)b.className='go';el('choices').append(b)});
+ el('grid').replaceChildren();
+ for(const [k,v] of Object.entries(r.features)){const d=document.createElement('div'),s=document.createElement('strong');d.textContent=names[k]||k;s.textContent=v===null?'—':v;d.append(s);el('grid').append(d)}
+ el('timeline').textContent=q.events.map(e=>(e.at_ms>=r.start_ms&&e.at_ms<r.end_ms?'● ':'  ')+ts(e.at_ms)+'  '+e.event).join('\n');
+ el('details').textContent=r.trace_ids.join('\n')+'\n'+JSON.stringify(r.features,null,2);
+}
+el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);el('filter').onchange=()=>{idx=visible()[0];show()};
+el('undo').onclick=()=>{delete decisions[data.rows[idx].id];show()};
+el('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({snapshot:data.snapshot,decisions},null,2)],{type:'application/json'}));a.download='review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+el('restore').onchange=async e=>{try{const v=JSON.parse(await e.target.files[0].text());const valid=new Set(data.rows.map(r=>r.id));if(v.snapshot!==data.snapshot||!Object.entries(v.decisions).every(([k,x])=>valid.has(k)&&data.labels.includes(x)))throw Error();decisions=v.decisions;show()}catch{alert('复核文件与本快照不匹配。')}};
+show()
+</script></html>
